@@ -27,6 +27,12 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
   const [moveDate, setMoveDate] = useState('');
   const today = getTodayISO();
 
+  const topicMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of state.topics) map.set(t.id, t.title);
+    return map;
+  }, [state.topics]);
+
   const weekBlocks = useMemo(
     () =>
       state.blocks
@@ -80,7 +86,7 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
             Calendário Próprio — 70 Dias (Sem Google Calendar)
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Seg–Sex: 05:15–08:00 e 19:00–20:15 • Sáb–Dom: 07:00–09:30 (depois praia livre!)
+            Seg–Sex: 05:15–08:00 e 19:00–20:15 • Sáb–Dom: 07:00–09:30 (depois praia livre!) • Conteúdo fecha em 19/02
           </p>
         </div>
 
@@ -112,7 +118,6 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
 
       {mode === 'semana' ? (
         <>
-          {/* Week switcher */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"
@@ -146,7 +151,6 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
             </button>
           </div>
 
-          {/* Week grid */}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {groupedByDate.map(([date, blocks]) => {
               const isToday = date === today;
@@ -154,6 +158,7 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
               const isIsencao = date >= EXAM_INFO.isencaoStart && date <= EXAM_INFO.isencaoEnd;
               const isInscricaoStart = date === EXAM_INFO.inscricaoStart;
               const isInscricaoEnd = date === EXAM_INFO.inscricaoEnd;
+              const isCartao = date === EXAM_INFO.cartaoInfoDate;
               const dow = parseISODate(date).getDay();
               const isWeekend = dow === 0 || dow === 6;
 
@@ -184,11 +189,11 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
                     )}
                   </div>
 
-                  {(isIsencao || isInscricaoStart || isInscricaoEnd) && (
+                  {(isIsencao || isInscricaoStart || isInscricaoEnd || isCartao) && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {isIsencao && (
                         <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
-                          Isenção
+                          Isenção (até 19h dia 20)
                         </span>
                       )}
                       {isInscricaoStart && (
@@ -199,6 +204,11 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
                       {isInscricaoEnd && (
                         <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
                           Último dia inscrição
+                        </span>
+                      )}
+                      {isCartao && (
+                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                          Cartão Info (Local)
                         </span>
                       )}
                     </div>
@@ -240,7 +250,7 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
                             {b.focusTitle}
                           </p>
                           <div className="mt-1.5 text-[10px] font-medium text-sky-700 dark:text-sky-400">
-                            IA: {tool.shortName}
+                            {b.aiTool === 'nenhuma' ? 'Checklist / Descanso' : `IA: ${tool.shortName}`}
                           </div>
                         </button>
                       );
@@ -313,7 +323,7 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
       {/* Selected block detail modal */}
       {selectedBlock && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span
@@ -332,33 +342,61 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
               </div>
             </div>
 
-            <div className="mt-4 rounded-xl border border-sky-500/25 bg-sky-50/70 p-3 dark:bg-sky-950/25">
-              <div className="text-xs font-bold text-sky-800 dark:text-sky-300">
-                IA recomendada: {AI_TOOLS[selectedBlock.aiTool].name}
+            {selectedBlock.topicIds && selectedBlock.topicIds.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {selectedBlock.topicIds.map((tid) => (
+                  <span
+                    key={tid}
+                    title={topicMap.get(tid) ?? tid}
+                    className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    <strong className="font-mono text-sky-600 dark:text-sky-400">{tid}</strong>{' '}
+                    {topicMap.get(tid)?.slice(0, 38) ?? ''}
+                  </span>
+                ))}
               </div>
-              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
-                {AI_TOOLS[selectedBlock.aiTool].stepsTip}
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <CopyButton
-                  text={buildBlockPrompt(
-                    SUBJECTS[selectedBlock.subjectId].name,
-                    selectedBlock.focusTitle,
-                    selectedBlock.topicHint,
-                    selectedBlock.aiTool,
-                    selectedBlock.kind,
+            )}
+
+            {selectedBlock.aiTool === 'nenhuma' ? (
+              <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-50/70 p-3 dark:bg-emerald-950/25">
+                <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                  Logística / Descanso Estratégico — Sem IA
+                </div>
+                <ul className="mt-1.5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                  {selectedBlock.methodSteps.map((st, idx) => (
+                    <li key={idx}>• {st}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-xl border border-sky-500/25 bg-sky-50/70 p-3 dark:bg-sky-950/25">
+                <div className="text-xs font-bold text-sky-800 dark:text-sky-300">
+                  IA recomendada: {AI_TOOLS[selectedBlock.aiTool].name}
+                </div>
+                <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
+                  {AI_TOOLS[selectedBlock.aiTool].stepsTip}
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <CopyButton
+                    text={buildBlockPrompt(
+                      SUBJECTS[selectedBlock.subjectId].name,
+                      selectedBlock,
+                      state.settings.wordsPerLine,
+                    )}
+                  />
+                  {AI_TOOLS[selectedBlock.aiTool].url && (
+                    <a
+                      href={AI_TOOLS[selectedBlock.aiTool].url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    >
+                      Abrir ferramenta <ExternalLink className="h-3 w-3" />
+                    </a>
                   )}
-                />
-                <a
-                  href={AI_TOOLS[selectedBlock.aiTool].url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  Abrir ferramenta <ExternalLink className="h-3 w-3" />
-                </a>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
               <div className="flex-1">

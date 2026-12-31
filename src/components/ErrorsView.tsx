@@ -112,9 +112,9 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
                   <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: meta.hex }} />
                   {meta.shortName}
                 </span>
-                {meta.eliminatoria && (
+                {meta.zeroElimina && (
                   <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-700 dark:text-rose-300">
-                    Elim.
+                    Não zerar
                   </span>
                 )}
               </div>

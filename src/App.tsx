@@ -116,6 +116,7 @@ export default function App() {
             <TodayView
               state={store.state}
               onSetBlockStatus={store.setBlockStatus}
+              onSetTopicsStatusBulk={store.setTopicsStatusBulk}
               onMarkReviewDone={store.markReviewDone}
               onToggleSetup={store.toggleSetupItem}
               onNavigate={(next) => setTab(next)}
@@ -144,6 +145,7 @@ export default function App() {
               state={store.state}
               onAddDiscursive={store.addDiscursive}
               onDeleteDiscursive={store.deleteDiscursive}
+              onUpdateSettings={store.updateSettings}
             />
           )}
           {tab === 'erros' && (
