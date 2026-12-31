@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -18,8 +18,10 @@ import {
 import { AI_TOOLS, buildBlockPrompt } from '../data/aiGuides';
 import { DRIVE_LINKS, EXAM_INFO } from '../data/driveLinks';
 import { SUBJECTS } from '../data/syllabus';
-import { BlockStatus, StudyBlock, StudyState, TopicStatus } from '../types';
+import { BlockStatus, StudyBlock, StudyState, SubjectId, SubjectScores, TopicStatus } from '../types';
 import { diffDays, formatFullBR, formatMinutes, getTodayISO } from '../utils/dates';
+import { EXAM_SUBJECTS, examVerdict, isFullExam, isMixedExam, sumScores } from '../utils/exam';
+import { useStopwatch } from '../utils/useStopwatch';
 import { CopyButton } from './CopyButton';
 
 interface TodayViewProps {
@@ -27,13 +29,15 @@ interface TodayViewProps {
   onSetBlockStatus: (
     blockId: string,
     status: BlockStatus,
-    extras?: { actualMinutes?: number; questionsDone?: number; questionsRight?: number; notes?: string },
+    extras?: { actualMinutes?: number; questionsDone?: number; questionsRight?: number; bySubject?: SubjectScores; notes?: string },
   ) => void;
   onSetTopicsStatusBulk: (topicIds: string[], status: TopicStatus) => void;
   onMarkReviewDone: (topicId: string, kind: 'd1' | 'd7' | 'd30', done?: boolean) => void;
   onToggleSetup: (id: string) => void;
   onNavigate: (tab: 'calendario' | 'edital' | 'discursiva' | 'erros' | 'ias') => void;
 }
+
+const PRESET_KEY = 'procon-es-2027-timer-preset';
 
 const TIMER_PRESETS = [
   { id: 'p35', label: '35 min (1 Caso)', seconds: 35 * 60 },
@@ -103,23 +107,16 @@ export function TodayView({
   }, [state.blocks, currentWeek]);
 
   // Timer state
-  const [presetSeconds, setPresetSeconds] = useState(50 * 60);
-  const [secondsLeft, setSecondsLeft] = useState(50 * 60);
-  const [running, setRunning] = useState(false);
+  const [presetSeconds, setPresetSeconds] = useState(() => {
+    const saved = Number(localStorage.getItem(PRESET_KEY));
+    return TIMER_PRESETS.some((p) => p.seconds === saved) ? saved : 50 * 60;
+  });
+  const { seconds: elapsed, running, toggle: toggleTimer, reset: resetTimer } = useStopwatch('procon-es-2027-timer-foco');
+  const secondsLeft = Math.max(0, presetSeconds - elapsed);
 
   useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [running]);
+    if (running && secondsLeft === 0) toggleTimer();
+  }, [running, secondsLeft, toggleTimer]);
 
   const timerDisplay = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`;
   const timerPct = presetSeconds > 0 ? Math.round(((presetSeconds - secondsLeft) / presetSeconds) * 100) : 0;
@@ -130,6 +127,7 @@ export function TodayView({
   const [logQDone, setLogQDone] = useState('');
   const [logQRight, setLogQRight] = useState('');
   const [logNotes, setLogNotes] = useState('');
+  const [logBySubject, setLogBySubject] = useState<Partial<Record<SubjectId, { done: string; right: string }>>>({});
   const [logTopicUpdate, setLogTopicUpdate] = useState<TopicStatus | 'manter'>('manter');
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
 
@@ -139,6 +137,17 @@ export function TodayView({
     setLogQDone(String(block.questionsDone ?? ''));
     setLogQRight(String(block.questionsRight ?? ''));
     setLogNotes(block.notes ?? '');
+    const rows: typeof logBySubject = {};
+    if (isMixedExam(block)) {
+      for (const id of EXAM_SUBJECTS) {
+        const prev = block.bySubject?.[id];
+        rows[id] = {
+          done: String(prev?.done ?? (isFullExam(block) && !block.bySubject ? SUBJECTS[id].questions : '')),
+          right: String(prev?.right ?? ''),
+        };
+      }
+    }
+    setLogBySubject(rows);
     setSelectedTopicIds(block.topicIds ?? []);
     if (block.kind === 'teoria_ativa') {
       setLogTopicUpdate('teoria');
@@ -149,12 +158,29 @@ export function TodayView({
     }
   };
 
+  // Linha só com total e sem acertos = ainda não lançada; nada lançado = conclui sem placar
+  const loggingMixed = loggingBlock !== null && isMixedExam(loggingBlock);
+  const scoreRows = EXAM_SUBJECTS.map((id) => ({ id, row: logBySubject[id] ?? { done: '', right: '' } }));
+  const filledRows = scoreRows.filter(({ row }) => row.right !== '');
+  const parsedScores: SubjectScores | null =
+    loggingMixed && filledRows.length > 0
+      ? Object.fromEntries(filledRows.map(({ id, row }) => [id, { done: Number(row.done), right: Number(row.right) }]))
+      : null;
+  const hasInvalid = loggingMixed
+    ? filledRows.some(({ row }) => !(Number(row.done) > 0) || Number(row.right) < 0 || Number(row.right) > Number(row.done))
+    : Number(logQRight) > Number(logQDone) || Number(logQRight) < 0;
+  const scoreError = hasInvalid ? 'Os acertos não podem passar do número de questões.' : '';
+
   const confirmLogBlock = () => {
     if (!loggingBlock) return;
+    if (scoreError) return;
+    const scores = parsedScores;
+    const total = scores ? sumScores(scores) : null;
     onSetBlockStatus(loggingBlock.id, 'concluido', {
       actualMinutes: Number(logMin) || loggingBlock.durationMin,
-      questionsDone: logQDone ? Number(logQDone) : undefined,
-      questionsRight: logQRight ? Number(logQRight) : undefined,
+      questionsDone: total ? total.done : logQDone ? Number(logQDone) : undefined,
+      questionsRight: total ? total.right : logQRight ? Number(logQRight) : undefined,
+      bySubject: scores ?? undefined,
       notes: logNotes.trim() || undefined,
     });
     if (logTopicUpdate !== 'manter' && selectedTopicIds.length > 0) {
@@ -285,8 +311,9 @@ export function TodayView({
             const tool = AI_TOOLS[block.aiTool];
             const secTool = block.secondaryTool ? AI_TOOLS[block.secondaryTool] : null;
             // Simulado mistura disciplinas: não abrir o caderno (nem a pasta) só de Consumidor
-            const isMixedExam = block.kind === 'simulado' && block.subjectId !== 'discursiva';
-            const customNotebookUrl = isMixedExam ? undefined : state.customLinks.notebookUrls[block.subjectId];
+            const mixed = isMixedExam(block);
+            const verdict = examVerdict(block);
+            const customNotebookUrl = mixed ? undefined : state.customLinks.notebookUrls[block.subjectId];
             const toolUrl =
               block.aiTool === 'gemini-notebook' && customNotebookUrl
                 ? customNotebookUrl
@@ -297,7 +324,7 @@ export function TodayView({
                     : tool.url;
 
             const prompt = buildBlockPrompt(subj.name, block, state.settings.wordsPerLine);
-            const driveFolder = isMixedExam
+            const driveFolder = mixed
               ? DRIVE_LINKS.folders.provas
               : subj.driveKey
               ? DRIVE_LINKS.disciplinas[subj.driveKey as keyof typeof DRIVE_LINKS.disciplinas]
@@ -465,6 +492,15 @@ export function TodayView({
                         {Math.round(((block.questionsRight ?? 0) / block.questionsDone) * 100)}%)
                       </span>
                     ) : null}
+                    {verdict && (
+                      <span
+                        className={`rounded px-1.5 font-semibold ${
+                          verdict.ok ? 'bg-emerald-500/20' : 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                        }`}
+                      >
+                        {verdict.text}
+                      </span>
+                    )}
                     {block.actualMinutes ? (
                       <span>Tempo real: <strong>{formatMinutes(block.actualMinutes)}</strong></span>
                     ) : null}
@@ -500,7 +536,10 @@ export function TodayView({
             <div className="mt-3 flex items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={() => setRunning((r) => !r)}
+                onClick={() => {
+                  if (!running && secondsLeft === 0) resetTimer();
+                  toggleTimer();
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
               >
                 {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -508,10 +547,7 @@ export function TodayView({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRunning(false);
-                  setSecondsLeft(presetSeconds);
-                }}
+                onClick={resetTimer}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -524,9 +560,9 @@ export function TodayView({
                   key={p.id}
                   type="button"
                   onClick={() => {
-                    setRunning(false);
+                    resetTimer();
                     setPresetSeconds(p.seconds);
-                    setSecondsLeft(p.seconds);
+                    localStorage.setItem(PRESET_KEY, String(p.seconds));
                   }}
                   className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
                     presetSeconds === p.seconds
@@ -642,7 +678,7 @@ export function TodayView({
       {/* Log Block Modal */}
       {loggingBlock && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Registrar bloco concluído</h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{loggingBlock.focusTitle}</p>
 
@@ -656,6 +692,8 @@ export function TodayView({
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
+              {!loggingMixed && (
+                <>
               <div>
                 <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">Questões</label>
                 <input
@@ -676,7 +714,41 @@ export function TodayView({
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
+                </>
+              )}
             </div>
+
+            {loggingMixed && (
+              <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <div className="grid grid-cols-[1fr_4.5rem_4.5rem] items-center gap-x-2 gap-y-1.5 text-[11px] text-slate-700 dark:text-slate-300">
+                  <span className="font-bold">Resultado por disciplina</span>
+                  <span>Questões</span>
+                  <span>Acertos</span>
+                  {scoreRows.map(({ id, row }) => (
+                    <Fragment key={id}>
+                      <span>{SUBJECTS[id].shortName}</span>
+                      {(['done', 'right'] as const).map((field) => (
+                        <input
+                          key={field}
+                          type="number"
+                          min={0}
+                          aria-label={`${SUBJECTS[id].shortName}: ${field === 'done' ? 'questões' : 'acertos'}`}
+                          value={row[field]}
+                          onChange={(e) =>
+                            setLogBySubject((prev) => ({ ...prev, [id]: { ...row, [field]: e.target.value } }))
+                          }
+                          className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+                        />
+                      ))}
+                    </Fragment>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  Se errou todas, digite 0. Matéria sem acertos preenchidos não entra nas métricas.
+                </p>
+              </div>
+            )}
+            {scoreError && <p className="mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400">{scoreError}</p>}
 
             {loggingBlock.topicIds.length > 0 && (
               <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">

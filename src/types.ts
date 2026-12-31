@@ -65,6 +65,8 @@ export interface Topic {
   custom?: boolean;
 }
 
+export type SubjectScores = Partial<Record<SubjectId, { done: number; right: number }>>;
+
 export interface StudyBlock {
   id: string;
   date: string; // YYYY-MM-DD
@@ -88,6 +90,7 @@ export interface StudyBlock {
   actualMinutes?: number;
   questionsDone?: number;
   questionsRight?: number;
+  bySubject?: SubjectScores; // resultado por disciplina em blocos mistos
   notes?: string;
 }
 

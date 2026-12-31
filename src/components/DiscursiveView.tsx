@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle, ExternalLink, FileEdit, Pause, Play, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { SOURCE_RULES_BLOCK } from '../data/aiGuides';
 import { DRIVE_LINKS } from '../data/driveLinks';
 import { DiscursiveAttempt, StudyState } from '../types';
 import { formatShortBR, getTodayISO } from '../utils/dates';
+import { useStopwatch } from '../utils/useStopwatch';
 import { CopyButton } from './CopyButton';
 
 interface DiscursiveViewProps {
@@ -51,14 +52,7 @@ export function DiscursiveView({
   const [feedback, setFeedback] = useState('');
 
   // 35-min stopwatch per case (3 × 35 = 105 min within 5h exam)
-  const [seconds, setSeconds] = useState(0);
-  const [running, setRunning] = useState(false);
-
-  useEffect(() => {
-    if (!running) return;
-    const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [running]);
+  const { seconds, running, toggle: toggleTimer, reset: resetTimer } = useStopwatch('procon-es-2027-timer-discursiva');
 
   const wordsPerLine = state.settings.wordsPerLine || 9;
   const wordCount = useMemo(() => countWords(answer), [answer]);
@@ -153,8 +147,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
     setScoreArg('');
     setScoreLang('');
     setFeedback('');
-    setRunning(false);
-    setSeconds(0);
+    resetTimer();
   };
 
   return (
@@ -344,7 +337,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
             <div className="mt-3 flex justify-center gap-2">
               <button
                 type="button"
-                onClick={() => setRunning((r) => !r)}
+                onClick={toggleTimer}
                 className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-4 py-1.5 text-xs font-bold text-slate-950"
               >
                 {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -352,10 +345,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRunning(false);
-                  setSeconds(0);
-                }}
+                onClick={resetTimer}
                 className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700"
               >
                 <RotateCcw className="h-3.5 w-3.5" />

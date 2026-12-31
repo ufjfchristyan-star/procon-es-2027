@@ -1,5 +1,15 @@
 import { AiToolId, StudyBlock, SubjectId } from '../types';
-import { addDays } from '../utils/dates';
+import { addDays, diffDays } from '../utils/dates';
+import { EXAM_INFO } from './driveLinks';
+
+export function phaseOfWeek(week: number): 1 | 2 | 3 {
+  return week <= 4 ? 1 : week <= 8 ? 2 : 3;
+}
+
+/** Semana (1..10) a que uma data pertence no ciclo de 70 dias. */
+export function weekOfDate(date: string): number {
+  return Math.min(10, Math.max(1, Math.floor(diffDays(EXAM_INFO.startDate, date) / 7) + 1));
+}
 
 interface SlotTemplate {
   subjectId: SubjectId;
@@ -345,7 +355,7 @@ export function generateInitialSchedule(): StudyBlock[] {
   const start = '2027-01-04'; // Monday
 
   for (let week = 1; week <= 10; week++) {
-    const phase: 1 | 2 | 3 = week <= 4 ? 1 : week <= 8 ? 2 : 3;
+    const phase = phaseOfWeek(week);
 
     // Mon–Fri (dayOffset 0..4)
     for (let d = 0; d < 5; d++) {

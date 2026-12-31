@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { EXERCISE_RULES_BLOCK, SOURCE_RULES_BLOCK } from '../data/aiGuides';
 import { SUBJECT_ORDER, SUBJECTS } from '../data/syllabus';
 import { ErrorEntry, ErrorType, StudyState, SubjectId } from '../types';
 import { formatMinutes, formatShortBR, getTodayISO } from '../utils/dates';
+import { examVerdict, isMixedExam } from '../utils/exam';
 import { CopyButton } from './CopyButton';
 
 interface ErrorsViewProps {
@@ -34,9 +36,14 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
       const sTopics = state.topics.filter((t) => t.subjectId === id);
       const qDoneTopics = sTopics.reduce((a, t) => a + t.questionsDone, 0);
       const qRightTopics = sTopics.reduce((a, t) => a + t.questionsRight, 0);
-      const sBlocks = state.blocks.filter((b) => b.subjectId === id && b.status === 'concluido');
-      const qDoneBlocks = sBlocks.reduce((a, b) => a + (b.questionsDone ?? 0), 0);
-      const qRightBlocks = sBlocks.reduce((a, b) => a + (b.questionsRight ?? 0), 0);
+      // Bloco misto entra pelo placar de cada disciplina, nunca inteiro na matéria do bloco
+      const doneBlocks = state.blocks.filter((b) => b.status === 'concluido');
+      const sBlocks = doneBlocks.filter((b) => b.subjectId === id && !isMixedExam(b));
+      const mixedScores = doneBlocks.filter(isMixedExam).map((b) => b.bySubject?.[id]);
+      const qDoneBlocks =
+        sBlocks.reduce((a, b) => a + (b.questionsDone ?? 0), 0) + mixedScores.reduce((a, s) => a + (s?.done ?? 0), 0);
+      const qRightBlocks =
+        sBlocks.reduce((a, b) => a + (b.questionsRight ?? 0), 0) + mixedScores.reduce((a, s) => a + (s?.right ?? 0), 0);
       const totalDone = Math.max(qDoneTopics, qDoneBlocks);
       const totalRight = qDoneTopics >= qDoneBlocks ? qRightTopics : qRightBlocks;
       const pct = totalDone > 0 ? Math.round((totalRight / totalDone) * 100) : null;
@@ -44,6 +51,14 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
       return { meta: SUBJECTS[id], totalDone, totalRight, pct, minutes };
     });
   }, [state.topics, state.blocks]);
+
+  const mixedExams = useMemo(
+    () =>
+      state.blocks
+        .filter((b) => b.status === 'concluido' && isMixedExam(b))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [state.blocks],
+  );
 
   const totalMinutes = useMemo(
     () =>
@@ -66,7 +81,15 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
     const list = sample
       .map((e, i) => `${i + 1}. [${SUBJECTS[e.subjectId].shortName} — ${e.topic}] Erro: ${e.mistake} | Regra correta: ${e.correction}`)
       .join('\n');
-    return `Crie um quiz inédito de 10 questões difíceis (A–E) no padrão do Instituto Avalia (PROCON-ES) atacando EXATAMENTE os erros que eu já cometi abaixo. Não mostre o gabarito antes de eu responder:\n\n${list}`;
+    const hasLaw = sample.some((e) => !['rlm', 'portugues', 'informatica'].includes(e.subjectId));
+    const hasExercise = sample.some((e) => ['rlm', 'portugues', 'informatica'].includes(e.subjectId));
+    const rules = [
+      hasLaw && `${hasExercise ? 'Para as questões de Direito e Ética:\n' : ''}${SOURCE_RULES_BLOCK}`,
+      hasExercise && `${hasLaw ? 'Para Português, Raciocínio Lógico e Informática:\n' : ''}${EXERCISE_RULES_BLOCK}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    return `Crie um quiz de 10 questões objetivas (A–E) para o PROCON-ES (cargo 404 — Direito) atacando os erros que já cometi, listados abaixo. A "regra correta" é anotação minha: confira antes de usar e avise se estiver errada. Não mostre o gabarito antes de eu responder.\n\n${list}\n\n${rules}`;
   }, [filteredErrors]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -145,6 +168,34 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
             </div>
           ))}
         </div>
+
+        {mixedExams.length > 0 && (
+          <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Simulados e baterias mistas</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              O tempo destes blocos entra só no total estudado. Os acertos vão para cada matéria.
+            </p>
+            <ul className="mt-2 space-y-1.5">
+              {mixedExams.map((b) => {
+                const verdict = examVerdict(b);
+                return (
+                  <li key={b.id} className="flex flex-wrap items-baseline gap-x-2 text-xs text-slate-700 dark:text-slate-300">
+                    <span className="font-mono">{formatShortBR(b.date)}</span>
+                    <span className="font-semibold">{b.focusTitle}</span>
+                    {b.questionsDone ? <span>{b.questionsRight ?? 0}/{b.questionsDone}</span> : null}
+                    {verdict ? (
+                      <span className={verdict.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
+                        {verdict.text}
+                      </span>
+                    ) : (
+                      !b.bySubject && <span className="text-slate-500">sem resultado por disciplina</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* Add Error Form */}

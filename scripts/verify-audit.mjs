@@ -13,7 +13,9 @@ fs.writeFileSync(
   entryFile,
   `export { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST } from ${JSON.stringify(path.join(root, 'src/data/syllabus.ts'))};
 export { buildBlockPrompt } from ${JSON.stringify(path.join(root, 'src/data/aiGuides.ts'))};
-export { migrateState } from ${JSON.stringify(path.join(root, 'src/store/useStudyStore.ts'))};
+export { isMixedExam, examVerdict } from ${JSON.stringify(path.join(root, 'src/utils/exam.ts'))};
+export { weekOfDate } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
+export { migrateState, advanceStatus } from ${JSON.stringify(path.join(root, 'src/store/useStudyStore.ts'))};
 export { generateInitialSchedule } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
 `,
 );
@@ -28,7 +30,7 @@ buildSync({
 });
 
 const mod = await import(pathToFileURL(outFile).href);
-const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState } = mod;
+const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState, advanceStatus, isMixedExam, examVerdict, weekOfDate } = mod;
 
 const failures = [];
 const assert = (cond, msg) => {
@@ -155,6 +157,21 @@ assert(mb.status === 'concluido' && mb.actualMinutes === 150 && mb.notes === 'n'
 assert(m.discursives[0].scoreArg === 3 && m.errors.length === 1 && m.customLinks.notebookUrls.etica === 'x', 'migração: histórico');
 assert(m.setupChecklist.find((s) => s.id === 's3').done && !m.setupChecklist.find((s) => s.id === 's6').done, 'migração: checklist');
 assert(JSON.stringify(migrateState(m)) === JSON.stringify(m), 'migração: não é idempotente');
+
+// 8. Semana derivada da data, avanço de status e simulado misto
+for (const b of blocks) assert(weekOfDate(b.date) === b.week, `${b.id}: semana`);
+const moved = migrateState({ ...m, blocks: m.blocks.map((b) => (b.id === 'b-2027-01-04-m' ? { ...b, date: '2027-02-10' } : b)) });
+const mv = moved.blocks.find((b) => b.id === 'b-2027-01-04-m');
+assert(mv.week === 6 && mv.phase === 2, 'remarcação: semana/fase');
+assert(advanceStatus('dominado', 'teoria') === 'dominado' && advanceStatus('teoria', 'questoes') === 'questoes', 'status rebaixado');
+assert(blocks.filter(isMixedExam).length === 9, `mistos: ${blocks.filter(isMixedExam).map((b) => b.id)}`);
+const full = blocks.find((b) => b.id === 'b-2027-02-06-f');
+const mk = (r) => ({ ...full, bySubject: Object.fromEntries(Object.entries({ portugues: 10, rlm: 5, informatica: 5, etica: 5, consumidor: 20, publico: 15, privado: 10 }).map(([k, d]) => [k, { done: d, right: r[k] ?? Math.ceil(d / 2) }])) });
+assert(examVerdict(mk({})).ok, 'corte: aprovado');
+assert(!examVerdict(mk({ portugues: 0, consumidor: 20 })).ok, 'corte: zerou Português');
+assert(!examVerdict(mk({ consumidor: 1 })).ok, 'corte: abaixo de 35');
+const kept = migrateState({ ...m, blocks: m.blocks.map((b) => (b.id === full.id ? mk({}) : b)) });
+assert(kept.blocks.find((b) => b.id === full.id).bySubject.consumidor.right === 10, 'placar por disciplina perdido ao recarregar');
 
 // Summary by subject
 const hoursBySubj = {};

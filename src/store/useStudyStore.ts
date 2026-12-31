@@ -5,12 +5,13 @@ import {
   ErrorEntry,
   StudyBlock,
   StudyState,
+  SubjectScores,
   SubjectId,
   Topic,
   TopicStatus,
 } from '../types';
 import { INITIAL_SETUP_CHECKLIST, INITIAL_TOPICS } from '../data/syllabus';
-import { generateInitialSchedule } from '../data/schedule';
+import { generateInitialSchedule, phaseOfWeek, weekOfDate } from '../data/schedule';
 import { addDays, getTodayISO } from '../utils/dates';
 
 const STORAGE_KEY = 'procon-es-2027-study-state-v1';
@@ -87,14 +88,18 @@ export function migrateState(raw: unknown): StudyState {
   const mergedBlocks: StudyBlock[] = freshBlocks.map((fresh) => {
     const old = oldBlocksById.get(fresh.id);
     if (!old) return fresh;
+    const week = weekOfDate(old.date || fresh.date);
     return {
       ...fresh,
+      week,
+      phase: phaseOfWeek(week),
       // As datas-base não mudaram entre versões: data diferente = remarcada pelo usuário
       date: old.date || fresh.date,
       status: old.status ?? fresh.status,
       actualMinutes: old.actualMinutes,
       questionsDone: old.questionsDone,
       questionsRight: old.questionsRight,
+      bySubject: old.bySubject,
       notes: old.notes,
     };
   });
@@ -166,6 +171,13 @@ function loadState(): StudyState {
   }
 }
 
+const STATUS_RANK: Record<TopicStatus, number> = { nao_iniciado: 0, teoria: 1, questoes: 2, dominado: 3 };
+
+/** Concluir um bloco só faz o tópico avançar; rebaixar, só à mão na aba Edital. */
+export function advanceStatus(current: TopicStatus, next: TopicStatus): TopicStatus {
+  return STATUS_RANK[next] > STATUS_RANK[current] ? next : current;
+}
+
 export function useStudyStore() {
   const [state, setState] = useState<StudyState>(loadState);
 
@@ -208,7 +220,7 @@ export function useStudyStore() {
     (
       blockId: string,
       status: BlockStatus,
-      extras?: { actualMinutes?: number; questionsDone?: number; questionsRight?: number; notes?: string },
+      extras?: { actualMinutes?: number; questionsDone?: number; questionsRight?: number; bySubject?: SubjectScores; notes?: string },
     ) => {
       setState((s) => ({
         ...s,
@@ -222,6 +234,7 @@ export function useStudyStore() {
                   (status === 'concluido' ? b.actualMinutes ?? b.durationMin : b.actualMinutes),
                 questionsDone: extras?.questionsDone ?? b.questionsDone,
                 questionsRight: extras?.questionsRight ?? b.questionsRight,
+                bySubject: extras?.bySubject ?? b.bySubject,
                 notes: extras?.notes ?? b.notes,
               }
             : b,
@@ -232,10 +245,13 @@ export function useStudyStore() {
   );
 
   const rescheduleBlockToDate = useCallback((blockId: string, newDate: string) => {
+    const week = weekOfDate(newDate);
     setState((s) => ({
       ...s,
       blocks: s.blocks.map((b) =>
-        b.id === blockId ? { ...b, date: newDate, status: 'pendente' } : b,
+        b.id === blockId
+          ? { ...b, date: newDate, week, phase: phaseOfWeek(week), status: 'pendente' }
+          : b,
       ),
     }));
   }, []);
@@ -282,7 +298,7 @@ export function useStudyStore() {
           status !== 'nao_iniciado' && !t.reviews.d1 && !t.reviews.d7 && !t.reviews.d30;
         return {
           ...t,
-          status,
+          status: advanceStatus(t.status, status),
           lastStudied: status === 'nao_iniciado' ? t.lastStudied : today,
           reviews: shouldScheduleReviews
             ? {

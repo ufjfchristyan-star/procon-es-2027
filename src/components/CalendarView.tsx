@@ -406,7 +406,7 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
                 <input
                   type="date"
                   value={moveDate}
-                  min="2027-01-01"
+                  min="2027-01-04"
                   max="2027-03-14"
                   onChange={(e) => setMoveDate(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
