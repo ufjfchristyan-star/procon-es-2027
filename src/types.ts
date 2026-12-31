@@ -15,7 +15,8 @@ export type AiToolId =
   | 'gemini-canvas'
   | 'claude-estrategista'
   | 'claude-corretor'
-  | 'claude-learning';
+  | 'claude-learning'
+  | 'nenhuma';
 
 export type TopicStatus = 'nao_iniciado' | 'teoria' | 'questoes' | 'dominado';
 
@@ -23,20 +24,27 @@ export type BlockStatus = 'pendente' | 'concluido' | 'pulado';
 
 export type ErrorType = 'lei_seca' | 'pegadinha' | 'falta_base' | 'desatencao' | 'tempo';
 
+export interface ResourceLink {
+  label: string;
+  url: string;
+}
+
 export interface SubjectMeta {
   id: SubjectId;
   name: string;
   shortName: string;
   questions: number;
   points: number;
-  eliminatoria: boolean;
-  color: string; // Tailwind badge/accent key
+  zeroElimina: boolean;
+  minPoints?: number;
+  color: string;
   hex: string;
   priority: 1 | 2 | 3;
   driveKey?: string;
   notebookName?: string;
   defaultTool: AiToolId;
-  officialLaws: { label: string; url: string }[];
+  officialLaws: ResourceLink[];
+  examResources?: ResourceLink[];
 }
 
 export interface Topic {
@@ -69,10 +77,13 @@ export interface StudyBlock {
   subjectId: SubjectId;
   focusTitle: string;
   topicHint: string;
+  topicIds: string[];
   aiTool: AiToolId;
   secondaryTool?: AiToolId;
   methodSteps: string[];
   kind: 'teoria_ativa' | 'questoes' | 'revisao' | 'discursiva' | 'simulado' | 'descanso';
+  caseCount?: 1 | 2 | 3;
+  isRewrite?: boolean;
   status: BlockStatus;
   actualMinutes?: number;
   questionsDone?: number;
@@ -100,10 +111,13 @@ export interface DiscursiveAttempt {
   casePrompt: string;
   answer: string;
   lineCount: number;
+  wordCount?: number;
+  handwritten?: boolean;
   durationMin: number;
-  scoreTech?: number; // /12
-  scoreApp?: number; // /4
-  scoreLang?: number; // /4
+  scoreTech?: number; // /10 (Tabela 14.2 proporcional: 30/60)
+  scoreArg?: number; // /5  (Tabela 14.2 proporcional: 15/60)
+  scoreLang?: number; // /5  (Tabela 14.2 proporcional: 15/60)
+  scoreApp?: number; // legado v1 (migrado para scoreArg)
   totalScore?: number; // /20
   feedback?: string;
 }
@@ -119,6 +133,9 @@ export interface SetupChecklistItem {
 export interface StudyState {
   version: number;
   theme: 'dark' | 'light';
+  settings: {
+    wordsPerLine: number;
+  };
   topics: Topic[];
   blocks: StudyBlock[];
   errors: ErrorEntry[];

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import {
   Download,
   ExternalLink,
+  FileText,
   FolderOpen,
   HardDrive,
   RotateCcw,
@@ -51,42 +52,51 @@ export function AiHubView({
           Mapa de Decisão: Google AI Pro 5TB vs Claude Pro
         </h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          Pare de desperdiçar tempo escolhendo onde perguntar: cada ferramenta tem um papel exato.
+          Cada ferramenta tem um papel exato. Lembrete do Edital 001/2026: apenas legislação vigente até 29–30/12/2026 cai (salvo retificação).
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Object.values(AI_TOOLS).map((t) => (
-            <div
-              key={t.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/50"
-            >
-              <div>
-                <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${t.badgeClass}`}>
-                  {t.provider}
-                </span>
-                <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-white">{t.name}</h3>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{t.whenToUse}</p>
-              </div>
-              <a
-                href={t.url}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+          {Object.values(AI_TOOLS)
+            .filter((t) => t.id !== 'nenhuma')
+            .map((t) => (
+              <div
+                key={t.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/50"
               >
-                Abrir ferramenta <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-          ))}
+                <div>
+                  <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${t.badgeClass}`}>
+                    {t.provider}
+                  </span>
+                  <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-white">{t.name}</h3>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{t.whenToUse}</p>
+                </div>
+                {t.url && (
+                  <a
+                    href={t.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                  >
+                    Abrir ferramenta <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+            ))}
         </div>
       </div>
 
       {/* Real Google Drive 5TB Structure */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-            <HardDrive className="h-5 w-5 text-emerald-500" />
-            Suas Pastas Reais no Google Drive 5TB
-          </h3>
+          <div>
+            <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <HardDrive className="h-5 w-5 text-emerald-500" />
+              Suas Pastas Reais no Google Drive 5TB (Pré-Alimentadas!)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Leis secas consolidadas (sem trechos revogados), Edital 001/2026 consolidado e guias de RLM/Info/Redação Oficial já estão prontos nas subpastas.
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
             <a
               href={DRIVE_LINKS.playbookDoc.url}
@@ -153,7 +163,7 @@ export function AiHubView({
 
         <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
           <div>
-            <label className="text-[11px] font-medium text-slate-500">Claude Project — Estrategista</label>
+            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Claude Project — Estrategista</label>
             <input
               value={state.customLinks.claudeEstrategistaUrl}
               onChange={(e) => onUpdateLinks({ claudeEstrategistaUrl: e.target.value })}
@@ -162,7 +172,7 @@ export function AiHubView({
             />
           </div>
           <div>
-            <label className="text-[11px] font-medium text-slate-500">Claude Project — Corretor de Discursivas</label>
+            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Claude Project — Corretor de Discursivas (10/5/5)</label>
             <input
               value={state.customLinks.claudeCorretorUrl}
               onChange={(e) => onUpdateLinks({ claudeCorretorUrl: e.target.value })}
@@ -172,7 +182,7 @@ export function AiHubView({
           </div>
           {SUBJECT_ORDER.filter((id) => id !== 'discursiva').map((id: SubjectId) => (
             <div key={id}>
-              <label className="text-[11px] font-medium text-slate-500">
+              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 Gemini Notebook — {SUBJECTS[id].shortName}
               </label>
               <input
@@ -189,7 +199,7 @@ export function AiHubView({
       {/* Master System Prompts */}
       <div className="space-y-3">
         <h3 className="text-base font-bold text-slate-900 dark:text-white">
-          System Instructions & Prompts-Mestre (Copiar e Colar)
+          System Instructions & Prompts-Mestre v2 (Auditados e Blindados)
         </h3>
         {MASTER_SYSTEM_PROMPTS.map((p) => (
           <div
@@ -213,7 +223,7 @@ export function AiHubView({
       {/* Official Law Links */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <h3 className="text-base font-bold text-slate-900 dark:text-white">
-          Fontes Oficiais Gratuitas (Lei Seca — Anti-Alucinação)
+          Fontes Oficiais Gratuitas — Lei Seca & Manuais (Anexo II)
         </h3>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {SUBJECT_ORDER.filter((id) => id !== 'discursiva').flatMap((id) =>
@@ -231,11 +241,36 @@ export function AiHubView({
             )),
           )}
         </div>
+
+        <h4 className="mt-4 flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+          <FileText className="h-4 w-4 text-amber-500" />
+          Bancos de Provas Reais (Separados de Lei Seca)
+        </h4>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <a
+            href="https://www.avalia.org.br"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs font-medium text-slate-800 hover:border-amber-500 dark:text-slate-200"
+          >
+            <span>Instituto Avalia — Editais e Provas</span>
+            <ExternalLink className="h-3 w-3 shrink-0 text-amber-500" />
+          </a>
+          <a
+            href="https://www.institutoaocp.org.br"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs font-medium text-slate-800 hover:border-amber-500 dark:text-slate-200"
+          >
+            <span>Instituto AOCP — Provas Complementares</span>
+            <ExternalLink className="h-3 w-3 shrink-0 text-amber-500" />
+          </a>
+        </div>
       </div>
 
       {/* Setup Checklist */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <h3 className="text-base font-bold text-slate-900 dark:text-white">Checklist de Setup Inicial</h3>
+        <h3 className="text-base font-bold text-slate-900 dark:text-white">Checklist de Setup & Prazos (s1–s9)</h3>
         <ul className="mt-3 space-y-2.5">
           {state.setupChecklist.map((item) => (
             <li key={item.id} className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
@@ -276,7 +311,7 @@ export function AiHubView({
           Backup & Sincronização PC ↔ Celular
         </h3>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          Seus dados ficam 100% privados neste navegador. Exporte o arquivo <code>.json</code> para o seu Drive 5TB sempre que quiser sincronizar com o celular.
+          Seus dados ficam 100% privados neste navegador (versão de esquema v{state.version}). Exporte o arquivo <code>.json</code> para o seu Drive 5TB sempre que quiser sincronizar com o celular.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -299,7 +334,7 @@ export function AiHubView({
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Tem certeza? Isso apagará seu progresso local e restaurará o plano original.')) {
+              if (window.confirm('Tem certeza? Isso apagará seu progresso local e restaurará o plano original v2.')) {
                 onResetAll();
               }
             }}

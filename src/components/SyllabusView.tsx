@@ -70,7 +70,7 @@ export function SyllabusView({
               Edital Verticalizado — PROCON-ES (Direito)
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Ao mudar um tópico de “Não iniciado”, as revisões <strong>D+1, D+7 e D+30</strong> são agendadas automaticamente.
+              Corte global: <strong>35/70</strong> (não zerar Port./Cons.) • Barreira Discursiva: <strong>top 462 AC</strong> • Ao iniciar um tópico, <strong>D+1, D+7 e D+30</strong> são agendadas.
             </p>
           </div>
 

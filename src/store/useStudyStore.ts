@@ -14,11 +14,15 @@ import { generateInitialSchedule } from '../data/schedule';
 import { addDays, getTodayISO } from '../utils/dates';
 
 const STORAGE_KEY = 'procon-es-2027-study-state-v1';
+const CURRENT_VERSION = 2;
 
 function createInitialState(): StudyState {
   return {
-    version: 1,
+    version: CURRENT_VERSION,
     theme: 'dark',
+    settings: {
+      wordsPerLine: 9,
+    },
     topics: INITIAL_TOPICS,
     blocks: generateInitialSchedule(),
     errors: [],
@@ -32,15 +36,115 @@ function createInitialState(): StudyState {
   };
 }
 
+function migrateState(raw: unknown): StudyState {
+  const base = createInitialState();
+  if (!raw || typeof raw !== 'object') return base;
+
+  const parsed = raw as Partial<StudyState>;
+  if (!Array.isArray(parsed.topics) || !Array.isArray(parsed.blocks)) {
+    return base;
+  }
+
+  const oldVersion = typeof parsed.version === 'number' ? parsed.version : 1;
+
+  // 1. Merge canonical topics (preserving user progress by id) + keep custom topics
+  const oldTopicsById = new Map<string, Topic>();
+  for (const t of parsed.topics) {
+    if (t && typeof t.id === 'string') {
+      oldTopicsById.set(t.id, t);
+    }
+  }
+  const canonicalTopicIds = new Set(INITIAL_TOPICS.map((t) => t.id));
+  const mergedTopics: Topic[] = INITIAL_TOPICS.map((fresh) => {
+    const old = oldTopicsById.get(fresh.id);
+    if (!old) return fresh;
+    return {
+      ...fresh,
+      status: old.status ?? fresh.status,
+      questionsDone: typeof old.questionsDone === 'number' ? old.questionsDone : 0,
+      questionsRight: typeof old.questionsRight === 'number' ? old.questionsRight : 0,
+      lastStudied: old.lastStudied,
+      reviews: old.reviews && typeof old.reviews === 'object' ? old.reviews : {},
+    };
+  });
+  for (const t of parsed.topics) {
+    if (t && t.custom && !canonicalTopicIds.has(t.id)) {
+      mergedTopics.push(t);
+    }
+  }
+
+  // 2. Merge canonical schedule blocks (preserving completion/metrics/notes by id)
+  const oldBlocksById = new Map<string, StudyBlock>();
+  for (const b of parsed.blocks) {
+    if (b && typeof b.id === 'string') {
+      oldBlocksById.set(b.id, b);
+    }
+  }
+  const freshBlocks = generateInitialSchedule();
+  const mergedBlocks: StudyBlock[] = freshBlocks.map((fresh) => {
+    const old = oldBlocksById.get(fresh.id);
+    if (!old) return fresh;
+    return {
+      ...fresh,
+      // Keep user-rescheduled date only if already on v2+
+      date: oldVersion >= CURRENT_VERSION && old.date ? old.date : fresh.date,
+      status: old.status ?? fresh.status,
+      actualMinutes: old.actualMinutes,
+      questionsDone: old.questionsDone,
+      questionsRight: old.questionsRight,
+      notes: old.notes,
+    };
+  });
+
+  // 3. Merge setup checklist (s1..s9) preserving done
+  const oldSetupById = new Map<string, boolean>();
+  if (Array.isArray(parsed.setupChecklist)) {
+    for (const s of parsed.setupChecklist) {
+      if (s && typeof s.id === 'string') {
+        oldSetupById.set(s.id, Boolean(s.done));
+      }
+    }
+  }
+  const mergedSetup = INITIAL_SETUP_CHECKLIST.map((item) => ({
+    ...item,
+    done: oldSetupById.get(item.id) ?? false,
+  }));
+
+  // 4. Migrate discursives (scoreApp -> scoreArg)
+  const mergedDiscursives: DiscursiveAttempt[] = Array.isArray(parsed.discursives)
+    ? parsed.discursives.map((d) => ({
+        ...d,
+        scoreArg: d.scoreArg ?? d.scoreApp,
+      }))
+    : [];
+
+  return {
+    version: CURRENT_VERSION,
+    theme: parsed.theme === 'light' ? 'light' : 'dark',
+    settings: {
+      wordsPerLine:
+        typeof parsed.settings?.wordsPerLine === 'number' && parsed.settings.wordsPerLine >= 4 && parsed.settings.wordsPerLine <= 20
+          ? parsed.settings.wordsPerLine
+          : 9,
+    },
+    topics: mergedTopics,
+    blocks: mergedBlocks,
+    errors: Array.isArray(parsed.errors) ? parsed.errors : [],
+    discursives: mergedDiscursives,
+    setupChecklist: mergedSetup,
+    customLinks: {
+      notebookUrls: parsed.customLinks?.notebookUrls ?? {},
+      claudeEstrategistaUrl: parsed.customLinks?.claudeEstrategistaUrl || 'https://claude.ai',
+      claudeCorretorUrl: parsed.customLinks?.claudeCorretorUrl || 'https://claude.ai',
+    },
+  };
+}
+
 function loadState(): StudyState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw) as StudyState;
-    if (!parsed || !Array.isArray(parsed.topics) || !Array.isArray(parsed.blocks)) {
-      return createInitialState();
-    }
-    return parsed;
+    return migrateState(JSON.parse(raw));
   } catch {
     return createInitialState();
   }
@@ -68,6 +172,13 @@ export function useStudyStore() {
 
   const toggleTheme = useCallback(() => {
     setState((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' }));
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<StudyState['settings']>) => {
+    setState((s) => ({
+      ...s,
+      settings: { ...s.settings, ...patch },
+    }));
   }, []);
 
   const updateBlock = useCallback((blockId: string, patch: Partial<StudyBlock>) => {
@@ -126,6 +237,31 @@ export function useStudyStore() {
       ...s,
       topics: s.topics.map((t) => {
         if (t.id !== topicId) return t;
+        const shouldScheduleReviews =
+          status !== 'nao_iniciado' && !t.reviews.d1 && !t.reviews.d7 && !t.reviews.d30;
+        return {
+          ...t,
+          status,
+          lastStudied: status === 'nao_iniciado' ? t.lastStudied : today,
+          reviews: shouldScheduleReviews
+            ? {
+                d1: { due: addDays(today, 1), done: false },
+                d7: { due: addDays(today, 7), done: false },
+                d30: { due: addDays(today, 30), done: false },
+              }
+            : t.reviews,
+        };
+      }),
+    }));
+  }, []);
+
+  const setTopicsStatusBulk = useCallback((topicIds: string[], status: TopicStatus) => {
+    const today = getTodayISO();
+    const idSet = new Set(topicIds);
+    setState((s) => ({
+      ...s,
+      topics: s.topics.map((t) => {
+        if (!idSet.has(t.id)) return t;
         const shouldScheduleReviews =
           status !== 'nao_iniciado' && !t.reviews.d1 && !t.reviews.d7 && !t.reviews.d30;
         return {
@@ -280,11 +416,11 @@ export function useStudyStore() {
   const importBackup = useCallback(async (file: File): Promise<boolean> => {
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as StudyState;
+      const parsed = JSON.parse(text);
       if (!parsed || !Array.isArray(parsed.topics) || !Array.isArray(parsed.blocks)) {
         return false;
       }
-      setState(parsed);
+      setState(migrateState(parsed));
       return true;
     } catch {
       return false;
@@ -292,18 +428,19 @@ export function useStudyStore() {
   }, []);
 
   const resetAll = useCallback(() => {
-    const fresh = createInitialState();
-    setState(fresh);
+    setState(createInitialState());
   }, []);
 
   return {
     state,
     toggleTheme,
+    updateSettings,
     updateBlock,
     setBlockStatus,
     rescheduleBlockToDate,
     updateTopic,
     setTopicStatus,
+    setTopicsStatusBulk,
     markReviewDone,
     addTopic,
     importTopicsBulk,

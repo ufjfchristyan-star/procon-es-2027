@@ -10,6 +10,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Sun,
   Waves,
@@ -17,7 +18,7 @@ import {
 import { AI_TOOLS, buildBlockPrompt } from '../data/aiGuides';
 import { DRIVE_LINKS, EXAM_INFO } from '../data/driveLinks';
 import { SUBJECTS } from '../data/syllabus';
-import { BlockStatus, StudyBlock, StudyState } from '../types';
+import { BlockStatus, StudyBlock, StudyState, TopicStatus } from '../types';
 import { diffDays, formatFullBR, formatMinutes, getTodayISO } from '../utils/dates';
 import { CopyButton } from './CopyButton';
 
@@ -28,14 +29,15 @@ interface TodayViewProps {
     status: BlockStatus,
     extras?: { actualMinutes?: number; questionsDone?: number; questionsRight?: number; notes?: string },
   ) => void;
+  onSetTopicsStatusBulk: (topicIds: string[], status: TopicStatus) => void;
   onMarkReviewDone: (topicId: string, kind: 'd1' | 'd7' | 'd30', done?: boolean) => void;
   onToggleSetup: (id: string) => void;
   onNavigate: (tab: 'calendario' | 'edital' | 'discursiva' | 'erros' | 'ias') => void;
 }
 
 const TIMER_PRESETS = [
+  { id: 'p35', label: '35 min (1 Caso)', seconds: 35 * 60 },
   { id: 'p50', label: '50 min', seconds: 50 * 60 },
-  { id: 'p40', label: '40 min', seconds: 40 * 60 },
   { id: 'p75', label: '75 min (Noite)', seconds: 75 * 60 },
   { id: 'p150', label: '150 min (FDS/Sim.)', seconds: 150 * 60 },
 ];
@@ -43,6 +45,7 @@ const TIMER_PRESETS = [
 export function TodayView({
   state,
   onSetBlockStatus,
+  onSetTopicsStatusBulk,
   onMarkReviewDone,
   onToggleSetup,
   onNavigate,
@@ -51,7 +54,12 @@ export function TodayView({
   const daysToExam = diffDays(today, EXAM_INFO.examDate);
   const daysToStart = diffDays(today, EXAM_INFO.startDate);
 
-  // Pick today's blocks if present, else next upcoming date with blocks
+  const topicMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of state.topics) map.set(t.id, t.title);
+    return map;
+  }, [state.topics]);
+
   const activeDate = useMemo(() => {
     const hasToday = state.blocks.some((b) => b.date === today);
     if (hasToday) return today;
@@ -66,13 +74,11 @@ export function TodayView({
     [state.blocks, activeDate],
   );
 
-  // Overdue pending blocks before today
   const overdueCount = useMemo(
     () => state.blocks.filter((b) => b.date < today && b.status === 'pendente').length,
     [state.blocks, today],
   );
 
-  // Spaced reviews due today or overdue
   const dueReviews = useMemo(() => {
     const list: { topicId: string; title: string; subjectId: StudyBlock['subjectId']; kind: 'd1' | 'd7' | 'd30'; due: string }[] = [];
     for (const t of state.topics) {
@@ -86,7 +92,6 @@ export function TodayView({
     return list.sort((a, b) => a.due.localeCompare(b.due));
   }, [state.topics, today]);
 
-  // Weekly metrics
   const currentWeek = activeBlocks[0]?.week ?? 1;
   const weekStats = useMemo(() => {
     const wkBlocks = state.blocks.filter((b) => b.week === currentWeek);
@@ -125,6 +130,8 @@ export function TodayView({
   const [logQDone, setLogQDone] = useState('');
   const [logQRight, setLogQRight] = useState('');
   const [logNotes, setLogNotes] = useState('');
+  const [logTopicUpdate, setLogTopicUpdate] = useState<TopicStatus | 'manter'>('manter');
+  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
 
   const openLogModal = (block: StudyBlock) => {
     setLoggingBlock(block);
@@ -132,6 +139,14 @@ export function TodayView({
     setLogQDone(String(block.questionsDone ?? ''));
     setLogQRight(String(block.questionsRight ?? ''));
     setLogNotes(block.notes ?? '');
+    setSelectedTopicIds(block.topicIds ?? []);
+    if (block.kind === 'teoria_ativa') {
+      setLogTopicUpdate('teoria');
+    } else if (block.kind === 'questoes' || block.kind === 'simulado' || block.kind === 'discursiva') {
+      setLogTopicUpdate('questoes');
+    } else {
+      setLogTopicUpdate('manter');
+    }
   };
 
   const confirmLogBlock = () => {
@@ -142,6 +157,9 @@ export function TodayView({
       questionsRight: logQRight ? Number(logQRight) : undefined,
       notes: logNotes.trim() || undefined,
     });
+    if (logTopicUpdate !== 'manter' && selectedTopicIds.length > 0) {
+      onSetTopicsStatusBulk(selectedTopicIds, logTopicUpdate);
+    }
     setLoggingBlock(null);
   };
 
@@ -165,10 +183,10 @@ export function TodayView({
                 : `Semana ${currentWeek} de 10 • Fase ${activeBlocks[0]?.phase ?? 1}`}
             </div>
             <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white md:text-3xl">
-              PROCON-ES 2027 — <span className="text-sky-600 dark:text-sky-400">Direito</span>
+              PROCON-ES 2027 — <span className="text-sky-600 dark:text-sky-400">Direito (Cód. 404)</span>
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Edital nº 001/2026 • Instituto Avalia • 70 pts Objetiva + 60 pts Discursiva (3 casos, 15–20 linhas)
+              Edital nº 001/2026 • Instituto Avalia • 140 pts totais (70 Obj. + 60 Disc. + 10 Títulos) • 5h de prova (Tarde)
             </p>
           </div>
 
@@ -194,8 +212,15 @@ export function TodayView({
           </div>
         </div>
 
-        {/* Critical milestone alerts */}
+        {/* Critical rules & milestone alerts */}
         <div className="mt-4 flex flex-wrap gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            Corte Obj.: 35/70 (sem zerar Port./Cons.)
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            Barreira Discursiva: top 462 AC
+          </span>
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
               isInIsencaoWindow
@@ -204,7 +229,7 @@ export function TodayView({
             }`}
           >
             <AlertTriangle className="h-3.5 w-3.5" />
-            Isenção: 18/01–20/01
+            Isenção: 18/01 até 19h de 20/01
           </span>
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
@@ -214,11 +239,11 @@ export function TodayView({
             }`}
           >
             <CalendarClock className="h-3.5 w-3.5" />
-            Inscrições: 18/01–18/02 (R$ 100)
+            Inscrições: 18/01–18/02 (DUA até 19/02)
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <Waves className="h-3.5 w-3.5 text-cyan-500" />
-            Sáb/Dom: 07h–09h30 (depois praia livre!)
+            Sáb/Dom: 07h–09h30 (praia livre!)
           </span>
           {overdueCount > 0 && (
             <button
@@ -235,7 +260,6 @@ export function TodayView({
 
       {/* Main grid: Blocks + Timer/Reviews */}
       <div className="grid gap-5 lg:grid-cols-3">
-        {/* Left 2 cols: Guided Blocks */}
         <div className="space-y-4 lg:col-span-2">
           <div className="flex items-center justify-between">
             <div>
@@ -243,7 +267,7 @@ export function TodayView({
                 {activeDate === today ? 'Seu roteiro guiado de hoje' : `Próximo dia programado: ${formatFullBR(activeDate)}`}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Cada bloco já indica exatamente qual IA abrir e o prompt pronto para copiar em 1 clique.
+                91 tópicos literais do Anexo II vinculados aos 120 blocos. Zero lacunas até 14/03.
               </p>
             </div>
             <button
@@ -270,7 +294,7 @@ export function TodayView({
                     ? state.customLinks.claudeEstrategistaUrl || tool.url
                     : tool.url;
 
-            const prompt = buildBlockPrompt(subj.name, block.focusTitle, block.topicHint, block.aiTool, block.kind);
+            const prompt = buildBlockPrompt(subj.name, block, state.settings.wordsPerLine);
             const driveFolder = subj.driveKey
               ? DRIVE_LINKS.disciplinas[subj.driveKey as keyof typeof DRIVE_LINKS.disciplinas]
               : DRIVE_LINKS.folders.discursivas;
@@ -284,7 +308,6 @@ export function TodayView({
                     : 'border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900'
                 }`}
               >
-                {/* Header row */}
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
@@ -297,9 +320,9 @@ export function TodayView({
                     >
                       {subj.shortName}
                     </span>
-                    {subj.eliminatoria && (
+                    {subj.zeroElimina && (
                       <span className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300">
-                        Eliminatória
+                        Não zerar
                       </span>
                     )}
                   </div>
@@ -332,63 +355,91 @@ export function TodayView({
                 </h3>
                 <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{block.topicHint}</p>
 
-                {/* AI Directive Box */}
-                <div className="mt-4 rounded-xl border border-sky-500/25 bg-sky-50/70 p-3.5 dark:border-sky-500/20 dark:bg-sky-950/25">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                      <span className="text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-300">
-                        Ferramenta ideal agora
+                {/* Linked syllabus topics */}
+                {block.topicIds && block.topicIds.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {block.topicIds.map((tid) => (
+                      <span
+                        key={tid}
+                        title={topicMap.get(tid) ?? tid}
+                        className="inline-flex max-w-[260px] items-center gap-1 truncate rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300"
+                      >
+                        <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{tid}</span>
+                        <span className="truncate">{topicMap.get(tid) ?? ''}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* AI Directive Box OR Calm Logistics Box */}
+                {block.aiTool === 'nenhuma' ? (
+                  <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-50/70 p-3.5 dark:border-emerald-500/20 dark:bg-emerald-950/20">
+                    <div className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                      Logística / Descanso Estratégico — Sem IA hoje
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                      {tool.stepsTip}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-xl border border-sky-500/25 bg-sky-50/70 p-3.5 dark:border-sky-500/20 dark:bg-sky-950/25">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                        <span className="text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-300">
+                          Ferramenta ideal agora
+                        </span>
+                      </div>
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tool.badgeClass}`}>
+                        {tool.provider} • {tool.shortName}
                       </span>
                     </div>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tool.badgeClass}`}>
-                      {tool.provider} • {tool.shortName}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                    {tool.stepsTip}
-                    {secTool && (
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {' '}• Apoio opcional: <strong>{secTool.shortName}</strong>.
-                      </span>
-                    )}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <CopyButton text={prompt} label="Copiar prompt deste bloco" />
-                    <a
-                      href={toolUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                    >
-                      Abrir {tool.shortName}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                    <a
-                      href={driveFolder.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                    >
-                      Pasta no Drive
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                    {block.kind === 'discursiva' && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('discursiva')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                      {tool.stepsTip}
+                      {secTool && (
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {' '}• Apoio opcional: <strong>{secTool.shortName}</strong>.
+                        </span>
+                      )}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <CopyButton text={prompt} label="Copiar prompt blindado" />
+                      {toolUrl && (
+                        <a
+                          href={toolUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                        >
+                          Abrir {tool.shortName}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      <a
+                        href={driveFolder.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                       >
-                        Abrir Treinador 15–20 linhas
-                      </button>
-                    )}
+                        Pasta no Drive
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      {block.aiTool === 'claude-corretor' && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('discursiva')}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
+                        >
+                          Abrir Treinador 15–20 linhas
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* Method Steps */}
                 <div className="mt-3 space-y-1.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Passo a passo do bloco
+                    Passo a passo ({formatMinutes(block.durationMin)} exatos)
                   </div>
                   <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
                     {block.methodSteps.map((step, i) => (
@@ -421,7 +472,7 @@ export function TodayView({
           })}
         </div>
 
-        {/* Right column: Timer + Spaced Reviews + Setup Checklist */}
+        {/* Right column */}
         <div className="space-y-4">
           {/* Timer */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -501,7 +552,7 @@ export function TodayView({
             </div>
             {dueReviews.length === 0 ? (
               <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
-                Nenhuma revisão vencida hoje. Conforme você marca tópicos como estudados na aba <strong>Edital</strong>, as revisões D+1, D+7 e D+30 aparecem aqui automaticamente.
+                Nenhuma revisão vencida hoje. Ao concluir um bloco aqui ou atualizar tópicos na aba <strong>Edital</strong>, as revisões D+1, D+7 e D+30 aparecem automaticamente.
               </p>
             ) : (
               <ul className="mt-3 space-y-2">
@@ -539,7 +590,7 @@ export function TodayView({
           {/* Setup Checklist */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Setup Inicial</h3>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Setup Inicial (até 03/01)</h3>
               <span className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                 {setupDone}/{setupTotal}
               </span>
@@ -578,7 +629,7 @@ export function TodayView({
               onClick={() => onNavigate('ias')}
               className="mt-3 w-full rounded-xl border border-slate-200 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              Abrir links do Drive 5TB & prompts mestres
+              Abrir links do Drive 5TB & prompts v2
             </button>
           </div>
         </div>
@@ -623,6 +674,48 @@ export function TodayView({
               </div>
             </div>
 
+            {loggingBlock.topicIds.length > 0 && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    Atualizar tópicos no Edital para:
+                  </label>
+                  <select
+                    value={logTopicUpdate}
+                    onChange={(e) => setLogTopicUpdate(e.target.value as TopicStatus | 'manter')}
+                    className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold dark:border-slate-600 dark:bg-slate-900"
+                  >
+                    <option value="manter">Manter atual</option>
+                    <option value="teoria">Teoria / Lei</option>
+                    <option value="questoes">Questões</option>
+                    <option value="dominado">Dominado</option>
+                  </select>
+                </div>
+                <div className="mt-2 max-h-28 space-y-1 overflow-y-auto">
+                  {loggingBlock.topicIds.map((tid) => (
+                    <label key={tid} className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={selectedTopicIds.includes(tid)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedTopicIds((prev) => [...prev, tid]);
+                          } else {
+                            setSelectedTopicIds((prev) => prev.filter((x) => x !== tid));
+                          }
+                        }}
+                        className="mt-0.5 rounded accent-emerald-500"
+                      />
+                      <span>
+                        <strong className="font-mono text-sky-600 dark:text-sky-400">{tid}</strong> —{' '}
+                        {topicMap.get(tid) ?? tid}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="mt-3">
               <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
                 Anotação rápida / onde parei (opcional)
@@ -631,7 +724,7 @@ export function TodayView({
                 rows={2}
                 value={logNotes}
                 onChange={(e) => setLogNotes(e.target.value)}
-                placeholder="Ex.: Parei no art. 25 do CDC. Errei prazo de vício aparente."
+                placeholder="Ex.: Parei no art. 25 do CDC. Conferir exceção de culpa exclusiva."
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
