@@ -341,7 +341,7 @@ export const INITIAL_SETUP_CHECKLIST: SetupChecklistItem[] = [
     done: false,
   },
   {
-    id: 's3b',
+    id: 's3',
     label: 'Conferir as 10 provas reais com gabarito já salvas no Drive',
     detail: '4 do Avalia (IBGE 2026), 2 da AOCP e 4 de PROCON/consumidor de outras bancas. Falta só o IMASUL 2024, que exige download manual no PCI.',
     url: 'https://drive.google.com/drive/folders/1Jxwi1HfWANUlPpCY2J4NNkXoSbgK_w9e',
