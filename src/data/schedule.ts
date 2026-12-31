@@ -198,7 +198,7 @@ const MORNING_PLAN: Record<number, SlotTemplate[]> = {
   6: [
     { subjectId: 'consumidor', focusTitle: 'Sanções Adm. e Processo Sancionador Completo', topicHint: 'c12 (CDC 55–60, MP 1.393) + c19 + p18 (Dec. 2.181/97)', topicIds: ['c12', 'c19', 'p18'], aiTool: 'gemini-notebook', secondaryTool: 'gemini-canvas', kind: 'teoria_ativa' },
     { subjectId: 'publico', focusTitle: 'Serviços Públicos, Regulação, Usuários e Resp. do Estado', topicHint: 'p7 (Lei 8.987) + p17 (Lei 13.460) + p9 (CF 37 §6º)', topicIds: ['p7', 'p17', 'p9'], aiTool: 'gemini-notebook', kind: 'teoria_ativa' },
-    { subjectId: 'consumidor', focusTitle: 'SNDC, PROCON-ES, LC 373/2006 e Normas Internas', topicHint: 'c14 + c15 (+ IS 001/2021 e IS 020/2008)', topicIds: ['c14', 'c15'], aiTool: 'gemini-notebook', kind: 'teoria_ativa' },
+    { subjectId: 'consumidor', focusTitle: 'SNDC, PROCON-ES, LC 373/2006 e Normas Internas', topicHint: 'c14 + c15 (+ IS 001/2021 c/ IS 137/2026, IS 020/2008 c/ IS 074/2009 e NP 009/2026)', topicIds: ['c14', 'c15'], aiTool: 'gemini-notebook', kind: 'teoria_ativa' },
     { subjectId: 'portugues', focusTitle: 'Redação Oficial (Manual 3ª ed.) e Reescrita', topicHint: 'lp10 + lp9: princípios, ofício, pronomes de tratamento e sentido', topicIds: ['lp10', 'lp9'], aiTool: 'gemini-notebook', secondaryTool: 'claude-learning', kind: 'teoria_ativa' },
     { subjectId: 'privado', focusTitle: 'Empresário, Estabelecimento Virtual e Sociedades', topicHint: 'pr7 + pr8: LTDA, S/A (6.404), art. 50 CC vs 28 CDC', topicIds: ['pr7', 'pr8'], aiTool: 'gemini-notebook', secondaryTool: 'gemini-canvas', kind: 'teoria_ativa' },
   ],
