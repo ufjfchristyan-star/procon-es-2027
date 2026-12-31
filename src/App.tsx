@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   BarChart3,
+  BookMarked,
   BookOpenCheck,
   Calendar,
   FileEdit,
@@ -11,13 +12,18 @@ import {
   Sun,
 } from 'lucide-react';
 import { useStudyStore } from './store/useStudyStore';
+import { ActiveSessionBar } from './components/ActiveSessionBar';
 import { TodayView } from './components/TodayView';
 import { CalendarView } from './components/CalendarView';
 import { SyllabusView } from './components/SyllabusView';
 import { DiscursiveView } from './components/DiscursiveView';
 import { ErrorsView } from './components/ErrorsView';
 import { AiHubView } from './components/AiHubView';
+import { PocketGuideModal } from './components/PocketGuideModal';
+import { StudyWorkstation } from './components/StudyWorkstation';
+import { SubjectId } from './types';
 import { getTodayISO } from './utils/dates';
+import { loadActiveBlockId, saveActiveBlockId, WorkstationTab } from './utils/useBlockWorkspace';
 
 type TabId = 'hoje' | 'calendario' | 'edital' | 'discursiva' | 'erros' | 'ias';
 
@@ -34,6 +40,35 @@ export default function App() {
   const [tab, setTab] = useState<TabId>('hoje');
   const store = useStudyStore();
   const [logBlockId, setLogBlockId] = useState<string | null>(null);
+  const [logRequestSeq, setLogRequestSeq] = useState(0);
+  const [logReturnTab, setLogReturnTab] = useState<'hoje' | 'calendario'>('hoje');
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(() => loadActiveBlockId());
+  const [workstationOpen, setWorkstationOpen] = useState(false);
+  const [workstationTab, setWorkstationTab] = useState<WorkstationTab | undefined>(undefined);
+  const [pocketOpen, setPocketOpen] = useState(false);
+  const [pocketSubject, setPocketSubject] = useState<SubjectId>('portugues');
+
+  const activeBlock = activeBlockId ? store.state.blocks.find((b) => b.id === activeBlockId) ?? null : null;
+
+  const startBlock = (blockId: string, initialTab?: WorkstationTab) => {
+    setActiveBlockId(blockId);
+    saveActiveBlockId(blockId);
+    setWorkstationTab(initialTab);
+    setWorkstationOpen(true);
+  };
+
+  const openPocketGuide = (subjectId: SubjectId = 'portugues') => {
+    setPocketSubject(subjectId);
+    setPocketOpen(true);
+  };
+
+  const finishActiveBlock = (blockId: string) => {
+    setWorkstationOpen(false);
+    setLogReturnTab('hoje');
+    setLogBlockId(blockId);
+    setLogRequestSeq((n) => n + 1);
+    setTab('hoje');
+  };
 
   // Painel aberto de um dia para o outro: redesenha quando a data muda
   const [, setDay] = useState(getTodayISO);
@@ -69,12 +104,15 @@ export default function App() {
 
           <nav className="mt-5 flex-1 space-y-1">
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-              const active = tab === id;
+              const active = !workstationOpen && tab === id;
               return (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setTab(id)}
+                  onClick={() => {
+                    setWorkstationOpen(false);
+                    setTab(id);
+                  }}
                   className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
                     active
                       ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
@@ -86,6 +124,14 @@ export default function App() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => openPocketGuide('portugues')}
+              className="mt-2 flex w-full items-center gap-2.5 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-left text-xs font-bold text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-300"
+            >
+              <BookMarked className="h-4 w-4 shrink-0" />
+              <span className="truncate">Guia de Bolso (PT & Leis)</span>
+            </button>
           </nav>
 
           <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
@@ -114,14 +160,25 @@ export default function App() {
               <div className="text-[10px] text-slate-500 dark:text-slate-400">Direito • Instituto Avalia</div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={store.toggleTheme}
-            className="rounded-lg border border-slate-200 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300"
-            title="Alternar tema"
-          >
-            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-sky-500" />}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openPocketGuide('portugues')}
+              className="inline-flex items-center gap-1 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2.5 py-2 text-[11px] font-bold text-violet-700 dark:text-violet-300"
+              title="Guia de Bolso (PT & Leis)"
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              Guia
+            </button>
+            <button
+              type="button"
+              onClick={store.toggleTheme}
+              className="rounded-lg border border-slate-200 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              title="Alternar tema"
+            >
+              {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-sky-500" />}
+            </button>
+          </div>
         </header>
 
         {/* Main Content */}
@@ -135,86 +192,134 @@ export default function App() {
               antes de fechar esta página.
             </div>
           )}
-          {tab === 'hoje' && (
-            <TodayView
-              state={store.state}
-              lastExport={store.lastExport}
-              onExport={store.exportBackup}
-              logBlockId={logBlockId}
-              onLogClosed={() => {
-                if (!logBlockId) return;
-                setLogBlockId(null);
-                setTab('calendario');
-              }}
-              onSetBlockStatus={store.setBlockStatus}
-              onSetTopicsStatusBulk={store.setTopicsStatusBulk}
-              onMarkReviewDone={store.markReviewDone}
-              onToggleSetup={store.toggleSetupItem}
-              onNavigate={(next) => setTab(next)}
+          {activeBlock && !workstationOpen && (
+            <ActiveSessionBar
+              block={activeBlock}
+              onResumeView={() => setWorkstationOpen(true)}
+              onFinishBlock={() => finishActiveBlock(activeBlock.id)}
             />
           )}
-          {tab === 'calendario' && (
-            <CalendarView
+          {workstationOpen && activeBlock ? (
+            <StudyWorkstation
+              block={activeBlock}
               state={store.state}
-              onSetBlockStatus={store.setBlockStatus}
-              onRescheduleBlock={store.rescheduleBlockToDate}
-              onLogBlock={(id) => {
-                setLogBlockId(id);
-                setTab('hoje');
-              }}
-            />
-          )}
-          {tab === 'edital' && (
-            <SyllabusView
-              state={store.state}
-              onSetStatus={store.setTopicStatus}
-              onUpdateTopic={store.updateTopic}
-              onMarkReviewDone={store.markReviewDone}
-              onAddTopic={store.addTopic}
-              onImportBulk={store.importTopicsBulk}
-              onDeleteTopic={store.deleteTopic}
-            />
-          )}
-          {tab === 'discursiva' && (
-            <DiscursiveView
-              state={store.state}
-              onAddDiscursive={store.addDiscursive}
-              onDeleteDiscursive={store.deleteDiscursive}
-              onUpdateSettings={store.updateSettings}
-            />
-          )}
-          {tab === 'erros' && (
-            <ErrorsView
-              state={store.state}
+              initialTab={workstationTab}
+              onMinimize={() => setWorkstationOpen(false)}
+              onFinishBlock={() => finishActiveBlock(activeBlock.id)}
               onAddError={store.addError}
-              onToggleReviewed={store.toggleErrorReviewed}
-              onDeleteError={store.deleteError}
+              onAddDiscursive={store.addDiscursive}
             />
-          )}
-          {tab === 'ias' && (
-            <AiHubView
-              state={store.state}
-              onToggleSetup={store.toggleSetupItem}
-              onUpdateLinks={store.updateCustomLinks}
-              onExport={store.exportBackup}
-              onImport={store.importBackup}
-              onResetAll={store.resetAll}
-              lastExport={store.lastExport}
-              hasPrevious={store.hasPrevious}
-              onRestorePrevious={store.restorePrevious}
-            />
+          ) : (
+            <>
+              {tab === 'hoje' && (
+                <TodayView
+                  state={store.state}
+                  lastExport={store.lastExport}
+                  onExport={store.exportBackup}
+                  logBlockId={logBlockId}
+                  logRequestSeq={logRequestSeq}
+                  logReturnTab={logReturnTab}
+                  onLogClosed={() => {
+                    if (!logBlockId) return;
+                    if (activeBlockId === logBlockId) {
+                      const doneBlock = store.state.blocks.find((b) => b.id === logBlockId);
+                      if (doneBlock?.status === 'concluido') {
+                        setActiveBlockId(null);
+                        saveActiveBlockId(null);
+                      }
+                    }
+                    const nextTab = logReturnTab;
+                    setLogBlockId(null);
+                    setTab(nextTab);
+                  }}
+                  activeBlockId={activeBlockId}
+                  onStartBlock={startBlock}
+                  onOpenPocketGuide={openPocketGuide}
+                  onSetBlockStatus={(id, status, extras) => {
+                    store.setBlockStatus(id, status, extras);
+                    if (status === 'concluido' && activeBlockId === id) {
+                      setActiveBlockId(null);
+                      saveActiveBlockId(null);
+                    }
+                  }}
+                  onSetTopicsStatusBulk={store.setTopicsStatusBulk}
+                  onMarkReviewDone={store.markReviewDone}
+                  onToggleSetup={store.toggleSetupItem}
+                  onNavigate={(next) => setTab(next)}
+                />
+              )}
+              {tab === 'calendario' && (
+                <CalendarView
+                  state={store.state}
+                  onSetBlockStatus={store.setBlockStatus}
+                  onRescheduleBlock={store.rescheduleBlockToDate}
+                  onLogBlock={(id) => {
+                    setLogReturnTab('calendario');
+                    setLogBlockId(id);
+                    setLogRequestSeq((n) => n + 1);
+                    setTab('hoje');
+                  }}
+                  onStartBlock={(id) => startBlock(id)}
+                />
+              )}
+              {tab === 'edital' && (
+                <SyllabusView
+                  state={store.state}
+                  onSetStatus={store.setTopicStatus}
+                  onUpdateTopic={store.updateTopic}
+                  onMarkReviewDone={store.markReviewDone}
+                  onAddTopic={store.addTopic}
+                  onImportBulk={store.importTopicsBulk}
+                  onDeleteTopic={store.deleteTopic}
+                />
+              )}
+              {tab === 'discursiva' && (
+                <DiscursiveView
+                  state={store.state}
+                  onAddDiscursive={store.addDiscursive}
+                  onDeleteDiscursive={store.deleteDiscursive}
+                  onUpdateSettings={store.updateSettings}
+                />
+              )}
+              {tab === 'erros' && (
+                <ErrorsView
+                  state={store.state}
+                  onAddError={store.addError}
+                  onToggleReviewed={store.toggleErrorReviewed}
+                  onDeleteError={store.deleteError}
+                />
+              )}
+              {tab === 'ias' && (
+                <AiHubView
+                  state={store.state}
+                  onToggleSetup={store.toggleSetupItem}
+                  onUpdateLinks={store.updateCustomLinks}
+                  onExport={store.exportBackup}
+                  onImport={store.importBackup}
+                  onResetAll={store.resetAll}
+                  lastExport={store.lastExport}
+                  hasPrevious={store.hasPrevious}
+                  onRestorePrevious={store.restorePrevious}
+                />
+              )}
+            </>
           )}
         </main>
+
+        <PocketGuideModal open={pocketOpen} initialSubject={pocketSubject} onClose={() => setPocketOpen(false)} />
 
         {/* Mobile Bottom Navigation */}
         <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white/95 px-1 pt-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 lg:hidden">
           {NAV_ITEMS.map(({ id, short, icon: Icon }) => {
-            const active = tab === id;
+            const active = !workstationOpen && tab === id;
             return (
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  setWorkstationOpen(false);
+                  setTab(id);
+                }}
                 className={`flex flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] font-semibold transition ${
                   active ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'
                 }`}

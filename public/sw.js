@@ -1,8 +1,15 @@
 // Rede primeiro: com internet, sempre a versão publicada; sem internet, a última cópia aberta.
-const CACHE = 'procon-es-2027';
+const CACHE = 'procon-es-2027-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
 
 self.addEventListener('message', (e) => {
   if (!Array.isArray(e.data?.precache)) return;

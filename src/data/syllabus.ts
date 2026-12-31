@@ -92,6 +92,7 @@ export const SUBJECTS: Record<SubjectId, SubjectMeta> = {
     defaultTool: 'claude-learning',
     officialLaws: [
       { label: 'Manual de Redação da Presidência (3ª ed.)', url: 'https://www4.planalto.gov.br/centrodeestudos/assuntos/manual-de-redacao-da-presidencia-da-republica' },
+      { label: 'Acordo Ortográfico — Decreto 6.583/2008', url: 'https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2008/decreto/d6583.htm' },
     ],
     examResources: [
       { label: 'Provas Instituto Avalia / AOCP', url: 'https://www.avalia.org.br' },
@@ -144,6 +145,7 @@ export const SUBJECTS: Record<SubjectId, SubjectMeta> = {
       { label: 'Código Penal (arts. 312–337-A: func. e particular)', url: 'https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm' },
       { label: 'Anticorrupção — Lei 12.846/2013', url: 'https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/lei/l12846.htm' },
       { label: 'Regulamento Anticorrupção — Decreto 11.129/2022', url: 'https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/decreto/d11129.htm' },
+      { label: 'Regulamento Anticorrupção ES — Decreto ES 3.956-R/2016 (CGE-ES)', url: 'https://cge.es.gov.br/Media/CGE/Arquivos/Correi%C3%A7%C3%A3o/Decreto%20n%C2%BA%203956-R,%20de%2028%20de%20mar%C3%A7o%20de%202016%20-%20Regulamenta%20a%20Lei%20Anticorrup%C3%A7%C3%A3o%20no%20ES.pdf' },
       { label: 'Abuso de Autoridade — Lei 13.869/2019', url: 'https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2019/lei/l13869.htm' },
     ],
   },

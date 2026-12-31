@@ -10,7 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { AI_TOOLS, MASTER_SYSTEM_PROMPTS } from '../data/aiGuides';
-import { DRIVE_LINKS } from '../data/driveLinks';
+import { DRIVE_INVENTORY, DRIVE_LINKS } from '../data/driveLinks';
 import { SUBJECT_ORDER, SUBJECTS } from '../data/syllabus';
 import { StudyState, SubjectId } from '../types';
 import { isValidLink } from '../utils/exam';
@@ -170,6 +170,41 @@ export function AiHubView({
             </a>
           ))}
         </div>
+
+        <details className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-50/40 p-3 dark:bg-emerald-950/15">
+          <summary className="cursor-pointer text-xs font-bold text-emerald-800 dark:text-emerald-300">
+            Inventário Completo Já Salvo no Seu Drive 5TB (Limpo & Auditado)
+          </summary>
+          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+            Todas as duplicatas foram para a lixeira. Os 5 PDFs do Edital 001/2026, 7 provas reais + gabaritos definitivos Avalia, 3 apostilas de Português + Acordo Ortográfico, Decreto ES 3.956-R e cadernos de Direito Público, Privado, RLM e Informática já estão organizados.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {DRIVE_INVENTORY.map((grp) => (
+              <div
+                key={grp.id}
+                className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-bold text-slate-900 dark:text-white">{grp.title}</span>
+                  <a
+                    href={grp.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                  >
+                    Abrir <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">{grp.summary}</p>
+                <ul className="mt-1.5 space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                  {grp.items.map((item) => (
+                    <li key={item}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </details>
       </div>
 
       {/* Custom direct URLs to user's Notebooks & Claude Projects */}

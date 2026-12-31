@@ -1,12 +1,15 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookMarked,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   ChevronRight,
   Clock,
   ExternalLink,
   Flame,
+  Layers,
   Pause,
   Play,
   RotateCcw,
@@ -14,13 +17,22 @@ import {
   Sparkles,
   Sun,
   Waves,
+  X,
+  Zap,
 } from 'lucide-react';
 import { AI_TOOLS, buildBlockPrompt } from '../data/aiGuides';
 import { DRIVE_LINKS, EXAM_INFO } from '../data/driveLinks';
 import { SUBJECTS } from '../data/syllabus';
+import { TOPIC_LESSONS } from '../data/topicLessons';
 import { BlockStatus, StudyBlock, StudyState, SubjectId, SubjectScores, TopicStatus } from '../types';
 import { diffDays, formatFullBR, formatMinutes, getTodayISO } from '../utils/dates';
 import { blockToolUrl, EXAM_SUBJECTS, examVerdict, isFullExam, isMixedExam, sumScores } from '../utils/exam';
+import {
+  computeSessionStats,
+  loadWorkspace,
+  readBlockElapsedSeconds,
+  WorkstationTab,
+} from '../utils/useBlockWorkspace';
 import { useStopwatch } from '../utils/useStopwatch';
 import { CopyButton } from './CopyButton';
 
@@ -28,9 +40,14 @@ interface TodayViewProps {
   state: StudyState;
   lastExport: string | null;
   onExport: () => void;
-  /** Bloco de outro dia, vindo da Agenda, para abrir direto no registro */
+  /** Bloco de outro dia, vindo da Agenda ou da Sala de Estudo, para abrir direto no registro */
   logBlockId: string | null;
+  logRequestSeq?: number;
+  logReturnTab?: 'hoje' | 'calendario';
   onLogClosed: () => void;
+  activeBlockId: string | null;
+  onStartBlock: (blockId: string, initialTab?: WorkstationTab) => void;
+  onOpenPocketGuide: (subjectId: SubjectId) => void;
   onSetBlockStatus: (
     blockId: string,
     status: BlockStatus,
@@ -56,7 +73,11 @@ export function TodayView({
   lastExport,
   onExport,
   logBlockId,
+  logRequestSeq = 0,
   onLogClosed,
+  activeBlockId,
+  onStartBlock,
+  onOpenPocketGuide,
   onSetBlockStatus,
   onSetTopicsStatusBulk,
   onMarkReviewDone,
@@ -132,6 +153,7 @@ export function TodayView({
 
   // Quick complete modal state
   const [loggingBlock, setLoggingBlock] = useState<StudyBlock | null>(null);
+  const [quickReview, setQuickReview] = useState<{ topicId: string; title: string; subjectId: SubjectId; kind: 'd1' | 'd7' | 'd30' } | null>(null);
   const [logMin, setLogMin] = useState('');
   const [logQDone, setLogQDone] = useState('');
   const [logQRight, setLogQRight] = useState('');
@@ -140,18 +162,32 @@ export function TodayView({
   const [logTopicUpdate, setLogTopicUpdate] = useState<TopicStatus | 'manter'>('manter');
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
 
+  const firstPendingBlock = useMemo(
+    () => activeBlocks.find((b) => b.status === 'pendente') ?? activeBlocks[0] ?? null,
+    [activeBlocks],
+  );
+  const focusTargetBlock = useMemo(
+    () => (activeBlockId ? state.blocks.find((b) => b.id === activeBlockId) ?? firstPendingBlock : firstPendingBlock),
+    [activeBlockId, state.blocks, firstPendingBlock],
+  );
+
   const openLogModal = (block: StudyBlock) => {
+    const ws = loadWorkspace(block.id);
+    const stats = computeSessionStats(block, ws);
+    const elapsedSec = readBlockElapsedSeconds(block.id);
+    const elapsedMin = elapsedSec >= 60 ? Math.round(elapsedSec / 60) : 0;
+
     setLoggingBlock(block);
-    setLogMin(String(block.actualMinutes ?? block.durationMin));
-    setLogQDone(String(block.questionsDone ?? ''));
-    setLogQRight(String(block.questionsRight ?? ''));
-    setLogNotes(block.notes ?? '');
+    setLogMin(String(block.actualMinutes ?? (elapsedMin > 0 ? elapsedMin : block.durationMin)));
+    setLogQDone(String(block.questionsDone ?? (stats.done > 0 ? stats.done : '')));
+    setLogQRight(String(block.questionsRight ?? (stats.done > 0 ? stats.right : '')));
+    setLogNotes(block.notes ?? (ws.scratchNotes.trim() ? ws.scratchNotes.trim() : ''));
     const rows: typeof logBySubject = {};
     if (isMixedExam(block)) {
       for (const id of EXAM_SUBJECTS) {
-        const prev = block.bySubject?.[id];
+        const prev = block.bySubject?.[id] ?? stats.bySubject?.[id];
         rows[id] = {
-          done: String(prev?.done ?? (isFullExam(block) && !block.bySubject ? SUBJECTS[id].questions : '')),
+          done: String(prev?.done ?? (isFullExam(block) && !block.bySubject && !stats.bySubject ? SUBJECTS[id].questions : '')),
           right: String(prev?.right ?? ''),
         };
       }
@@ -170,9 +206,9 @@ export function TodayView({
   useEffect(() => {
     const block = logBlockId && state.blocks.find((b) => b.id === logBlockId);
     if (block) openLogModal(block);
-    // só ao chegar da Agenda: reabrir a cada mudança de estado apagaria o que está sendo digitado
+    // só ao chegar da Agenda ou da Barra de Sessão: reabrir a cada mudança de estado apagaria o que está sendo digitado
     // eslint-disable-next-line
-  }, [logBlockId]);
+  }, [logBlockId, logRequestSeq]);
 
   const closeLogModal = () => {
     setLoggingBlock(null);
@@ -429,7 +465,7 @@ export function TodayView({
                   </div>
                 )}
 
-                {/* AI Directive Box OR Calm Logistics Box */}
+                {/* Live Study Entry Bar (Estação de Estudo Ao Vivo) */}
                 {block.aiTool === 'nenhuma' ? (
                   <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-50/70 p-3.5 dark:border-emerald-500/20 dark:bg-emerald-950/20">
                     <div className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
@@ -439,61 +475,110 @@ export function TodayView({
                       {tool.stepsTip}
                     </p>
                   </div>
-                ) : (
-                  <div className="mt-4 rounded-xl border border-sky-500/25 bg-sky-50/70 p-3.5 dark:border-sky-500/20 dark:bg-sky-950/25">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                        <span className="text-xs font-bold uppercase tracking-wide text-sky-800 dark:text-sky-300">
-                          Ferramenta ideal agora
-                        </span>
-                      </div>
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tool.badgeClass}`}>
-                        {tool.provider} • {tool.shortName}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
-                      {tool.stepsTip}
-                      {secTool && (
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {' '}• Apoio opcional: <strong>{secTool.shortName}</strong>.
-                        </span>
-                      )}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <CopyButton text={prompt} label="Copiar prompt blindado" />
-                      {toolUrl && (
-                        <a
-                          href={toolUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                        >
-                          Abrir {tool.shortName}
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                      <a
-                        href={driveFolder.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                      >
-                        Pasta no Drive
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                      {block.aiTool === 'claude-corretor' && (
+                ) : (() => {
+                  const ws = loadWorkspace(block.id);
+                  const stats = computeSessionStats(block, ws);
+                  const elapsedMin = Math.floor(readBlockElapsedSeconds(block.id) / 60);
+                  const started = elapsedMin > 0 || ws.doneSteps.length > 0 || stats.done > 0 || activeBlockId === block.id;
+
+                  return (
+                    <div className="mt-4 rounded-xl border border-sky-500/30 bg-gradient-to-br from-sky-50/90 to-emerald-50/60 p-3.5 dark:border-sky-500/25 dark:from-sky-950/35 dark:to-emerald-950/20">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
-                          onClick={() => onNavigate('discursiva')}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
+                          onClick={() => onStartBlock(block.id)}
+                          className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-sky-400 active:scale-[0.99] sm:text-sm"
                         >
-                          Abrir Treinador 15–20 linhas
+                          <Play className="h-4 w-4 fill-current" />
+                          {started
+                            ? `Continuar na Sala (${elapsedMin}m feitos • ${ws.doneSteps.length}/${block.methodSteps.length} etapas${stats.done > 0 ? ` • ${stats.right}/${stats.done}q` : ''})`
+                            : `Estudar Agora Aqui Dentro (${formatMinutes(block.durationMin)})`}
                         </button>
-                      )}
+                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                          Tudo dentro do bloco
+                        </span>
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onStartBlock(block.id, 'aula')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-sky-300"
+                        >
+                          <BookOpen className="h-3 w-3" /> Aula & Lei
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onStartBlock(block.id, 'questoes')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-sky-300"
+                        >
+                          <Zap className="h-3 w-3" /> Questões
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onStartBlock(block.id, 'flashcards')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-sky-300"
+                        >
+                          <Layers className="h-3 w-3" /> Flashcards
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenPocketGuide(block.subjectId)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
+                        >
+                          <BookMarked className="h-3 w-3" /> Guia Rápido
+                        </button>
+                        {block.aiTool === 'claude-corretor' && (
+                          <button
+                            type="button"
+                            onClick={() => onStartBlock(block.id, 'caderno')}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-300"
+                          >
+                            Casos 15–20 linhas
+                          </button>
+                        )}
+                      </div>
+
+                      <details className="mt-2.5 rounded-lg border border-slate-200/80 bg-white/60 px-2.5 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/50">
+                        <summary className="cursor-pointer text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Apoio externo opcional: {tool.shortName} / Drive
+                          {secTool ? ` (+ ${secTool.shortName})` : ''}
+                        </summary>
+                        <div className="mt-2 space-y-2 pb-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${tool.badgeClass}`}>
+                              {tool.provider} • {tool.shortName}
+                            </span>
+                            <span className="text-[11px] text-slate-600 dark:text-slate-400">{tool.stepsTip}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <CopyButton text={prompt} label="Copiar prompt blindado" />
+                            {toolUrl && (
+                              <a
+                                href={toolUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                              >
+                                Abrir {tool.shortName}
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                            <a
+                              href={driveFolder.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              Pasta no Drive
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
+                        </div>
+                      </details>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 <div className="mt-3 space-y-1.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -601,6 +686,16 @@ export function TodayView({
                 </button>
               ))}
             </div>
+            {focusTargetBlock && focusTargetBlock.aiTool !== 'nenhuma' && (
+              <button
+                type="button"
+                onClick={() => onStartBlock(focusTargetBlock.id)}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Iniciar neste bloco ({SUBJECTS[focusTargetBlock.subjectId].shortName})
+              </button>
+            )}
           </div>
 
           {/* Spaced Reviews */}
@@ -641,13 +736,24 @@ export function TodayView({
                         {r.title}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onMarkReviewDone(r.topicId, r.kind, true)}
-                      className="shrink-0 rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
-                    >
-                      OK
-                    </button>
+                    <div className="flex shrink-0 flex-col gap-1">
+                      {TOPIC_LESSONS[r.topicId] && (
+                        <button
+                          type="button"
+                          onClick={() => setQuickReview({ topicId: r.topicId, title: r.title, subjectId: r.subjectId, kind: r.kind })}
+                          className="rounded-lg bg-sky-500/15 px-2 py-1 text-[10px] font-semibold text-sky-700 hover:bg-sky-500/25 dark:text-sky-300"
+                        >
+                          Revisar aqui
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onMarkReviewDone(r.topicId, r.kind, true)}
+                        className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                      >
+                        OK
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -702,6 +808,74 @@ export function TodayView({
           </div>
         </div>
       </div>
+
+      {/* Quick Spaced Review Drawer/Modal */}
+      {quickReview && TOPIC_LESSONS[quickReview.topicId] && (() => {
+        const lesson = TOPIC_LESSONS[quickReview.topicId];
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+            onClick={() => setQuickReview(null)}
+          >
+            <div
+              className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                    Revisão {quickReview.kind} • {SUBJECTS[quickReview.subjectId].shortName}
+                  </span>
+                  <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                    {quickReview.topicId} — {quickReview.title}
+                  </h3>
+                  <p className="mt-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
+                    Base: {lesson.legalBasis}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar revisão"
+                  onClick={() => setQuickReview(null)}
+                  className="rounded-lg border border-slate-200 p-1 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                {lesson.summaryBullets.map((b, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="font-bold text-sky-500">•</span>
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+                <strong>Pegadinha da banca:</strong> {lesson.examTrap}
+              </div>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickReview(null)}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300"
+                >
+                  Fechar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMarkReviewDone(quickReview.topicId, quickReview.kind, true);
+                    setQuickReview(null);
+                  }}
+                  className="rounded-lg bg-emerald-500 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                >
+                  Marcar revisão como feita
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Log Block Modal */}
       {loggingBlock && (

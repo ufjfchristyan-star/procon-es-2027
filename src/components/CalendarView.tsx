@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Play,
   RefreshCw,
 } from 'lucide-react';
 import { AI_TOOLS, buildBlockPrompt } from '../data/aiGuides';
@@ -21,9 +22,10 @@ interface CalendarViewProps {
   onSetBlockStatus: (blockId: string, status: BlockStatus) => void;
   onRescheduleBlock: (blockId: string, newDate: string) => void;
   onLogBlock: (blockId: string) => void;
+  onStartBlock: (blockId: string) => void;
 }
 
-export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock, onLogBlock }: CalendarViewProps) {
+export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock, onLogBlock, onStartBlock }: CalendarViewProps) {
   const [selectedWeek, setSelectedWeek] = useState(() => weekOfDate(getTodayISO()));
   const [mode, setMode] = useState<'semana' | 'mes'>('semana');
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
@@ -432,23 +434,36 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock, onLog
               </button>
             </div>
 
-            <div className="mt-4 flex justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  // Concluir passa pelo registro: é ele que lança acertos e agenda as revisões
-                  if (selectedBlock.status === 'concluido') onSetBlockStatus(selectedBlock.id, 'pendente');
-                  else onLogBlock(selectedBlock.id);
-                  setSelectedBlockId(null);
-                }}
-                className={`rounded-lg px-4 py-1.5 text-xs font-bold ${
-                  selectedBlock.status === 'concluido'
-                    ? 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'
-                    : 'bg-emerald-500 text-slate-950'
-                }`}
-              >
-                {selectedBlock.status === 'concluido' ? 'Marcar como pendente' : 'Marcar concluído'}
-              </button>
+            <div className="mt-4 flex flex-wrap justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartBlock(selectedBlock.id);
+                    setSelectedBlockId(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Abrir Sala de Estudo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Concluir passa pelo registro: é ele que lança acertos e agenda as revisões
+                    if (selectedBlock.status === 'concluido') onSetBlockStatus(selectedBlock.id, 'pendente');
+                    else onLogBlock(selectedBlock.id);
+                    setSelectedBlockId(null);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-bold ${
+                    selectedBlock.status === 'concluido'
+                      ? 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'
+                      : 'bg-emerald-500 text-slate-950'
+                  }`}
+                >
+                  {selectedBlock.status === 'concluido' ? 'Marcar como pendente' : 'Marcar concluído'}
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setSelectedBlockId(null)}

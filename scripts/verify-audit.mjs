@@ -17,6 +17,11 @@ export { isMixedExam, examVerdict, blockToolUrl } from ${JSON.stringify(path.joi
 export { weekOfDate } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
 export { migrateState, advanceStatus } from ${JSON.stringify(path.join(root, 'src/store/useStudyStore.ts'))};
 export { generateInitialSchedule } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
+export { TOPIC_LESSONS } from ${JSON.stringify(path.join(root, 'src/data/topicLessons.ts'))};
+export { STUDY_QUESTIONS } from ${JSON.stringify(path.join(root, 'src/data/questionBank.ts'))};
+export { STUDY_FLASHCARDS } from ${JSON.stringify(path.join(root, 'src/data/flashcardsBank.ts'))};
+export { PRACTICE_CASES } from ${JSON.stringify(path.join(root, 'src/data/practiceCases.ts'))};
+export { POCKET_GUIDES } from ${JSON.stringify(path.join(root, 'src/data/pocketGuides.ts'))};
 `,
 );
 
@@ -30,7 +35,7 @@ buildSync({
 });
 
 const mod = await import(pathToFileURL(outFile).href);
-const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState, advanceStatus, isMixedExam, examVerdict, blockToolUrl, weekOfDate } = mod;
+const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState, advanceStatus, isMixedExam, examVerdict, blockToolUrl, weekOfDate, TOPIC_LESSONS, STUDY_QUESTIONS, STUDY_FLASHCARDS, PRACTICE_CASES, POCKET_GUIDES } = mod;
 
 const failures = [];
 const assert = (cond, msg) => {
@@ -183,6 +188,50 @@ const linkFor = (u) => blockToolUrl(nb, { notebookUrls: { [nb.subjectId]: u } })
 assert(linkFor('https://notebooklm.google.com/notebook/abc').endsWith('/abc'), 'link do caderno ignorado');
 assert(linkFor('notebooklm.google.com/x') === 'https://notebooklm.google.com', 'link inválido usado');
 
+// 10. Native Study Workstation databases integrity
+for (const tid of uniqueTopicIds) {
+  const l = TOPIC_LESSONS[tid];
+  assert(Boolean(l), `TOPIC_LESSONS missing topicId: ${tid}`);
+  if (l) {
+    assert(typeof l.legalBasis === 'string' && l.legalBasis.trim().length > 0, `TOPIC_LESSONS[${tid}] empty legalBasis`);
+    assert(Array.isArray(l.summaryBullets) && l.summaryBullets.length >= 3, `TOPIC_LESSONS[${tid}] needs >= 3 summaryBullets`);
+    assert(typeof l.examTrap === 'string' && l.examTrap.trim().length > 0, `TOPIC_LESSONS[${tid}] empty examTrap`);
+  }
+}
+
+assert(STUDY_QUESTIONS.length >= 105, `Expected >= 105 questions, got ${STUDY_QUESTIONS.length}`);
+const qBySubj = {};
+const seenQIds = new Set();
+for (const q of STUDY_QUESTIONS) {
+  assert(!seenQIds.has(q.id), `Duplicate question id: ${q.id}`);
+  seenQIds.add(q.id);
+  assert(Array.isArray(q.options) && q.options.length === 5, `Question ${q.id} must have 5 options`);
+  assert(Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex <= 4, `Question ${q.id} invalid correctIndex`);
+  assert(typeof q.explanation === 'string' && q.explanation.trim().length > 0, `Question ${q.id} empty explanation`);
+  assert(uniqueTopicIds.has(q.topicId), `Question ${q.id} unknown topicId: ${q.topicId}`);
+  assert(Boolean(SUBJECTS[q.subjectId]), `Question ${q.id} unknown subjectId: ${q.subjectId}`);
+  qBySubj[q.subjectId] = (qBySubj[q.subjectId] ?? 0) + 1;
+}
+const objectiveSubjects = ['portugues', 'consumidor', 'publico', 'privado', 'etica', 'rlm', 'informatica'];
+for (const sid of objectiveSubjects) {
+  assert((qBySubj[sid] ?? 0) >= 10, `Subject ${sid} has fewer than 10 questions (${qBySubj[sid] ?? 0})`);
+}
+
+assert(STUDY_FLASHCARDS.length >= 91, `Expected >= 91 flashcards, got ${STUDY_FLASHCARDS.length}`);
+const fcSubjs = new Set(STUDY_FLASHCARDS.map((f) => f.subjectId));
+for (const sid of Object.keys(SUBJECTS)) {
+  assert(fcSubjs.has(sid), `STUDY_FLASHCARDS missing subjectId: ${sid}`);
+}
+
+assert(PRACTICE_CASES.length >= 10, `Expected >= 10 practice cases, got ${PRACTICE_CASES.length}`);
+const caseAreas = new Set(PRACTICE_CASES.map((c) => c.area));
+for (const d of ['Consumidor', 'Direito Público', 'Direito Privado']) {
+  assert(caseAreas.has(d), `PRACTICE_CASES missing area: ${d}`);
+}
+
+const ptGuides = POCKET_GUIDES.filter((g) => g.subjectId === 'portugues');
+assert(ptGuides.length >= 8, `Expected >= 8 Portuguese pocket guides, got ${ptGuides.length}`);
+
 // Summary by subject
 const hoursBySubj = {};
 for (const b of blocks) {
@@ -193,6 +242,8 @@ fs.rmSync(tmpDir, { recursive: true, force: true });
 
 console.log(`Topics: ${INITIAL_TOPICS.length} | Covered: ${coveredTopics.size}/${uniqueTopicIds.size}`);
 console.log(`Blocks: ${blocks.length} | Total time: ${totalMin / 60}h | Date range: ${blocks[0].date} .. ${blocks[blocks.length - 1].date}`);
+console.log(`Workstation DB: ${Object.keys(TOPIC_LESSONS).length} lessons | ${STUDY_QUESTIONS.length} questions | ${STUDY_FLASHCARDS.length} flashcards | ${PRACTICE_CASES.length} cases | ${POCKET_GUIDES.length} pocket guides (${ptGuides.length} PT)`);
+console.log('Questions by subject:', qBySubj);
 console.log('Hours by subject:', Object.fromEntries(Object.entries(hoursBySubj).map(([k, v]) => [k, `${(v / 60).toFixed(2)}h`])));
 
 if (failures.length > 0) {
