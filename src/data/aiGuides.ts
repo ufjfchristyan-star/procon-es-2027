@@ -1,4 +1,5 @@
 import { AiToolId, StudyBlock } from '../types';
+import { INITIAL_TOPICS } from './syllabus';
 
 export interface AiToolMeta {
   id: AiToolId;
@@ -19,6 +20,27 @@ export const SOURCE_RULES_BLOCK = `REGRAS DE FONTE (ANTIALUCINAÇÃO)
 4. Não cite súmula ou julgado sem fonte anexada.
 5. Questões: 5 alternativas (A–E), uma correta. Antes de mostrar, confira cada alternativa contra a fonte e descarte a questão se houver duas defensáveis.
 6. Rotule questões criadas como "SIMULAÇÃO". Não atribua à banca estilo ou frequência sem prova real anexada.`;
+
+/** Para RLM, Português e Informática fora do caderno: aqui não há lei anexada, então a trava é conferir a resolução. */
+export const EXERCISE_RULES_BLOCK = `REGRAS DE CONFERÊNCIA
+1. Questões: 5 alternativas (A–E), uma correta. Resolva cada questão antes de mostrá-la e descarte a que tiver erro ou duas alternativas defensáveis.
+2. Na correção, mostre a regra ou o cálculo passo a passo. Se não tiver certeza, diga isso; não invente regra.
+3. Rotule questões criadas como "SIMULAÇÃO". Não atribua à banca estilo ou frequência sem prova real anexada.
+4. Se o tema envolver lei (ex.: LGPD), cite artigo só com o texto anexado; sem ele, escreva "NÃO CONFERIDO".`;
+
+function rulesFor(block: StudyBlock): string {
+  const semLeiAnexada = ['rlm', 'portugues', 'informatica'].includes(block.subjectId);
+  return semLeiAnexada && block.aiTool !== 'gemini-notebook' ? EXERCISE_RULES_BLOCK : SOURCE_RULES_BLOCK;
+}
+
+/** Lê "40 questões", "(25q)", "15–20 questões" no título ou na dica do bloco. */
+function questionCount(block: StudyBlock): number | undefined {
+  for (const text of [block.focusTitle, block.topicHint]) {
+    const m = text.match(/(\d+)\s*(?:quest(?:ões|ão)|q\b)/i);
+    if (m) return Number(m[1]);
+  }
+  return undefined;
+}
 
 export const AI_TOOLS: Record<AiToolId, AiToolMeta> = {
   'gemini-notebook': {
@@ -145,7 +167,7 @@ Nota por caso (20), na proporção da Tabela 14.2 (30/15/15 em 60):
 - Língua Portuguesa: ortografia, pontuação, regência, concordância, parágrafos, margens e legibilidade: 0 a 5. Se os dois anteriores forem 0, este é 0.
 
 Verifique primeiro as causas de nota zero do item 14.7: fuga ao tema, tipologia errada, acentuada desestruturação, lápis/outra cor, texto em branco/ilegível, identificação do candidato.
-A resposta deve ter de 15 a 20 linhas manuscritas (abaixo de 15 há perda de pontos — 14.7.1; o que excede 20 é desconsiderado — 14.5). Vou informar o número real de linhas; não estime.
+A resposta deve ter de 15 a 20 linhas manuscritas (fora desses limites há perda de pontos — 14.7.1; texto fora do espaço da resposta é desconsiderado — 14.5). Vou informar o número real de linhas; não estime.
 Confira cada artigo citado nas leis anexadas. Artigo que você não puder conferir: marque "NÃO CONFERIDO".
 
 Entregue:
@@ -184,7 +206,18 @@ Não liste leis novas: legislação posterior à publicação do edital (30/12/2
   },
 ];
 
-export function buildBlockPrompt(
+/** Prompt do bloco + títulos dos tópicos: a IA não conhece os códigos internos (c1, lp7...). */
+export function buildBlockPrompt(subjectName: string, block: StudyBlock, wordsPerLine = 9): string {
+  const prompt = buildBasePrompt(subjectName, block, wordsPerLine);
+  const isFullExam = block.kind === 'simulado' && block.subjectId !== 'discursiva' && (questionCount(block) ?? 70) === 70;
+  if (block.kind === 'descanso' || block.aiTool === 'claude-estrategista' || isFullExam) return prompt;
+  const topics = INITIAL_TOPICS.filter((t) => block.topicIds.includes(t.id));
+  if (topics.length === 0) return prompt;
+  const list = topics.map((t) => `- ${t.id}: ${t.title}${t.defaultLaw ? ` (${t.defaultLaw})` : ''}`).join('\n');
+  return `${prompt}\n\nTÓPICOS DO EDITAL NESTE BLOCO\n${list}`;
+}
+
+function buildBasePrompt(
   subjectName: string,
   block: StudyBlock,
   wordsPerLine = 9,
@@ -201,18 +234,17 @@ export function buildBlockPrompt(
 - Dormir cedo e confiar nas 10 semanas cumpridas!`;
   }
 
+  const rules = rulesFor(block);
+
   if (kind === 'simulado' && block.subjectId !== 'discursiva') {
-    const isFull70 = focusTitle.includes('70');
-    if (isFull70) {
-      return `Monte o simulado só com as questões reais anexadas, na composição: Português 10, Raciocínio Lógico 5, Informática 5, Ética 5, Consumidor 20, Direito Público 15, Direito Privado 10.
-Se faltar questão real, informe quantas faltam por disciplina e complete com questões rotuladas "SIMULAÇÃO", ancoradas nas leis anexadas.
-Entregue sem gabarito. Depois das minhas respostas, informe acertos por disciplina, total/70, se passei de 35 e se zerei Português ou Consumidor.
-
-${SOURCE_RULES_BLOCK}`;
+    const total = questionCount(block) ?? 70;
+    if (total === 70) {
+      return MASTER_SYSTEM_PROMPTS.find((p) => p.id === 'sys-simulado-70q')!.content;
     }
-    return `Monte um mini-simulado focado em "${focusTitle}" (${topicHint}) priorizando questões reais anexadas (se faltar, rotule as complementares como "SIMULAÇÃO"). Entregue sem gabarito e aguarde minhas respostas para corrigir citando norma e artigo exato.
+    return `Monte um simulado de ${total} questões objetivas (A–E): "${focusTitle}" (${topicHint}), priorizando as questões reais anexadas. Distribua entre as disciplinas indicadas; se nenhuma estiver indicada, siga a proporção da prova (Português 10, RLM 5, Informática 5, Ética 5, Consumidor 20, Público 15, Privado 10).
+Se faltar questão real, informe quantas faltam e complete com questões rotuladas "SIMULAÇÃO". Entregue sem gabarito e aguarde minhas respostas para corrigir citando norma e artigo.
 
-${SOURCE_RULES_BLOCK}`;
+${rules}`;
   }
 
   if (aiTool === 'claude-corretor') {
@@ -222,6 +254,12 @@ Vou colar meus textos antigos e os feedbacks recebidos. Aponte exatamente o que 
 
 ${SOURCE_RULES_BLOCK}`;
     }
+    if (kind === 'revisao') {
+      return `Não gere caso novo. Quero revisar a estrutura da resposta antes da prova (${focusTitle}: ${topicHint}).
+Faça-me montar de memória, para um caso de Consumidor, um de Direito Público e um de Direito Privado, o esqueleto de 15 a 20 linhas: tese → fundamento legal → aplicação aos fatos → solução. Pergunte um esqueleto por vez, espere minha resposta e aponte só o que faltou. No fim, me cobre as causas de nota zero do item 14.7.
+
+${rules}`;
+    }
     const qty = caseCount ?? 1;
     return `Gere ${qty} Estudo(s) de Caso INÉDITO(S) no padrão do Edital 001/2026 (PROCON-ES — Direito) sobre "${focusTitle}" (${topicHint}).
 Cada caso vale 20 pontos na proporção da Tabela 14.2 (10 técnico-científico + 5 argumentação/senso crítico + 5 língua portuguesa) e exige resposta manuscrita de 15 a 20 linhas (35 min por caso).
@@ -230,35 +268,44 @@ Inclua itens objetivos (a, b, c) para eu enfrentar. NÃO mostre o espelho nem a 
 ${SOURCE_RULES_BLOCK}`;
   }
 
+  if (kind === 'questoes') {
+    const total = questionCount(block) ?? (block.slot === 'manha' ? 40 : block.slot === 'fds' ? 35 : 20);
+    return `Sem resumo prévio: entregue uma bateria direta de ${total} questões objetivas (A–E) sobre "${focusTitle}" (${topicHint}) de ${subjectName}. Priorize questões reais anexadas; se completar, rotule como "SIMULAÇÃO". Não mostre o gabarito antes de eu responder. Depois, corrija uma a uma e liste os tópicos em que errei.
+
+${rules}`;
+  }
+
+  if (kind === 'revisao' && aiTool !== 'gemini-canvas' && aiTool !== 'claude-estrategista') {
+    const total = questionCount(block) ?? (block.slot === 'manha' ? 25 : block.slot === 'fds' ? 20 : 10);
+    const base =
+      aiTool === 'gemini-notebook'
+        ? 'Com base EXCLUSIVAMENTE nas fontes deste caderno, monte'
+        : 'Já estudei a teoria; não recomece do zero. Vou colar meus erros recentes, se houver. Monte';
+    return `${base} uma revisão cirúrgica sobre "${focusTitle}" (${topicHint}) de ${subjectName}: (1) quadro curto das regras, exceções e pegadinhas; (2) ${total} questões objetivas (A–E). Só mostre o gabarito depois que eu responder, com o fundamento de cada resposta.
+
+${rules}`;
+  }
+
   if (aiTool === 'gemini-notebook') {
-    if (kind === 'questoes') {
-      const qCount = block.slot === 'manha' ? 40 : block.slot === 'fds' ? 35 : 20;
-      return `Sem resumo prévio: entregue uma bateria direta de ${qCount} questões objetivas (A–E) sobre "${focusTitle}" (${topicHint}) de ${subjectName}. Priorize questões reais anexadas; se completar, rotule como "SIMULAÇÃO". Não mostre o gabarito antes de eu responder.
-
-${SOURCE_RULES_BLOCK}`;
-    }
-    if (kind === 'revisao') {
-      return `Com base EXCLUSIVAMENTE nas fontes deste caderno, monte uma revisão cirúrgica sobre "${focusTitle}" (${topicHint}) de ${subjectName}: (1) tabela dos prazos, exceções e pegadinhas; (2) 10 questões objetivas (A–E). Só mostre o gabarito depois que eu responder, citando norma, artigo e trecho literal.
-
-${SOURCE_RULES_BLOCK}`;
-    }
     return `Estou estudando "${focusTitle}" (${topicHint}) de ${subjectName} para o PROCON-ES (cargo 404 — Direito). Usando EXCLUSIVAMENTE as fontes oficiais deste caderno: (1) destaque os 8 pontos/artigos mais relevantes; (2) aponte 5 armadilhas literais de troca de palavras/prazos; (3) ao final, crie 10 questões objetivas (A–E) rotuladas "SIMULAÇÃO" e aguarde minhas respostas antes de corrigir.
 
 ${SOURCE_RULES_BLOCK}`;
   }
 
   if (aiTool === 'gemini-guided') {
-    return `Atue como meu tutor socrático de ${subjectName} para o PROCON-ES (cargo 404 — Direito). É meu primeiro concurso. Quero aprender "${focusTitle}" (${topicHint}) do zero até resolver questões. Não entregue tudo pronto: explique um microconceito por vez, faça 1 pergunta curta para checar se entendi e só avance quando eu acertar.`;
+    return `Atue como meu tutor socrático de ${subjectName} para o PROCON-ES (cargo 404 — Direito). É meu primeiro concurso. Quero aprender "${focusTitle}" (${topicHint}) do zero até resolver questões. Não entregue tudo pronto: explique um microconceito por vez, faça 1 pergunta curta para checar se entendi e só avance quando eu acertar.
+
+${rules}`;
   }
 
   if (aiTool === 'gemini-research') {
-    return `Faça uma pesquisa com fontes oficiais sobre "${focusTitle}" (${topicHint}) para o PROCON-ES (Edital 001/2026). Liste apenas normas vigentes até 30/12/2026 e links diretos verificáveis (evite blogs sem fonte). Separe lei seca de eventuais julgados.`;
+    return `Faça uma pesquisa com fontes oficiais sobre "${focusTitle}" (${topicHint}) para o PROCON-ES (Edital 001/2026). Liste apenas normas vigentes até 30/12/2026 e links diretos verificáveis (evite blogs sem fonte). Separe lei seca de eventuais julgados. Se não conseguir abrir uma fonte, diga isso; não complete de memória.`;
   }
 
   if (aiTool === 'gemini-canvas') {
     return `Crie uma tabela comparativa enxuta no Canvas sobre "${focusTitle}" (${topicHint}) de ${subjectName}, com colunas: conceito, fundamento legal exato, prazos, exceções e onde a leitura desatenta gera erro.
 
-${SOURCE_RULES_BLOCK}`;
+${rules}`;
   }
 
   if (aiTool === 'claude-estrategista') {
@@ -267,5 +314,5 @@ ${SOURCE_RULES_BLOCK}`;
 
   return `Ative o modo aprendizado (Learning Mode). Estou estudando "${focusTitle}" (${topicHint}) de ${subjectName} para o PROCON-ES (cargo 404 — Direito). Faça um diagnóstico rápido com 3 questões curtas (rotuladas "SIMULAÇÃO" se inéditas); depois corrija me conduzindo a descobrir onde caí em pegadinha e crie 1 mnemônico curto para cada erro.
 
-${SOURCE_RULES_BLOCK}`;
+${rules}`;
 }

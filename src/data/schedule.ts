@@ -253,7 +253,7 @@ const EVENING_PLAN: Record<number, SlotTemplate[]> = {
     { subjectId: 'discursiva', focusTitle: 'Estudo de Caso: Práticas e Cláusulas Abusivas', topicHint: 'd3: CDC arts. 39–54 (15–20 linhas à mão)', topicIds: ['d3'], aiTool: 'claude-corretor', kind: 'discursiva', caseCount: 1 },
   ],
   5: [
-    { subjectId: 'rlm', focusTitle: 'Probabilidade e Raciocínio Sequencial, Espacial e Temporal', topicHint: 'rl7 + rl8 (+ apoio rl5: % e razão)', topicIds: ['rl7', 'rl8', 'rl5'], aiTool: 'gemini-guided', kind: 'questoes' },
+    { subjectId: 'rlm', focusTitle: 'Probabilidade e Raciocínio Sequencial, Espacial e Temporal', topicHint: 'rl7 + rl8 (+ apoio rl5: % e razão)', topicIds: ['rl7', 'rl8', 'rl5'], aiTool: 'gemini-guided', kind: 'teoria_ativa' },
     { subjectId: 'etica', focusTitle: 'Abuso de Autoridade (Lei 13.869/19)', topicHint: 'et5: dolo específico e tipos da fiscalização', topicIds: ['et5'], aiTool: 'gemini-notebook', kind: 'teoria_ativa' },
     { subjectId: 'informatica', focusTitle: 'LGPD na Administração Pública', topicHint: 'in7: Lei 13.709/2018 (ênfase arts. 23–32)', topicIds: ['in7'], aiTool: 'gemini-notebook', kind: 'teoria_ativa' },
     { subjectId: 'discursiva', focusTitle: 'Estudo de Caso: Superendividamento', topicHint: 'd4: Lei 14.181/2021 + Dec. 11.150 (15–20 linhas)', topicIds: ['d4'], aiTool: 'claude-corretor', kind: 'discursiva', caseCount: 1 },
@@ -291,7 +291,7 @@ const EVENING_PLAN: Record<number, SlotTemplate[]> = {
     { subjectId: 'etica', focusTitle: 'Cartão de Informação (15m) + Revisão de Ética', topicHint: 'Emitir cartão em avalia.org.br (08/03) + revisar et1–et7', topicIds: ['et1', 'et2', 'et3', 'et4', 'et5', 'et6', 'et7'], aiTool: 'gemini-notebook', kind: 'revisao' },
     { subjectId: 'rlm', focusTitle: '5 Questões de Confiança + Revisão Visual', topicHint: 'Sem estresse — manter ritmo', topicIds: ['rl2', 'rl3', 'rl9'], aiTool: 'gemini-guided', kind: 'revisao' },
     { subjectId: 'informatica', focusTitle: '5 Questões de Confiança + Segurança/LGPD', topicHint: 'Sem estresse — manter ritmo', topicIds: ['in4', 'in7'], aiTool: 'gemini-guided', kind: 'revisao' },
-    { subjectId: 'discursiva', focusTitle: 'Esqueleto Mental dos 3 Estudos de Caso', topicHint: 'd1: estrutura 15–20 linhas (10/5/5) + item 14.7', topicIds: ['d1'], aiTool: 'claude-corretor', kind: 'revisao', isRewrite: true },
+    { subjectId: 'discursiva', focusTitle: 'Esqueleto Mental dos 3 Estudos de Caso', topicHint: 'd1: estrutura 15–20 linhas (10/5/5) + item 14.7', topicIds: ['d1'], aiTool: 'claude-corretor', kind: 'revisao' },
     { subjectId: 'consumidor', focusTitle: 'Logística de Prova e Descanso (Dormir Cedo)', topicHint: 'Separar RG/gov.br, cartão impresso e canetas transparentes azul/preta', topicIds: [], aiTool: 'nenhuma', kind: 'descanso' },
   ],
 };

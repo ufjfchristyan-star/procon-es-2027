@@ -12,6 +12,8 @@ const outFile = path.join(tmpDir, 'bundle.mjs');
 fs.writeFileSync(
   entryFile,
   `export { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST } from ${JSON.stringify(path.join(root, 'src/data/syllabus.ts'))};
+export { buildBlockPrompt } from ${JSON.stringify(path.join(root, 'src/data/aiGuides.ts'))};
+export { migrateState } from ${JSON.stringify(path.join(root, 'src/store/useStudyStore.ts'))};
 export { generateInitialSchedule } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
 `,
 );
@@ -22,10 +24,11 @@ buildSync({
   platform: 'node',
   format: 'esm',
   outfile: outFile,
+  nodePaths: [path.join(root, 'node_modules')],
 });
 
 const mod = await import(pathToFileURL(outFile).href);
-const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule } = mod;
+const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState } = mod;
 
 const failures = [];
 const assert = (cond, msg) => {
@@ -111,6 +114,47 @@ for (const [sid, meta] of Object.entries(SUBJECTS)) {
 
 // 5. Check setup checklist s1..s9
 assert(INITIAL_SETUP_CHECKLIST.length === 9, `Expected 9 setup checklist items, got ${INITIAL_SETUP_CHECKLIST.length}`);
+
+// 6. Prompts: quantidade, tipo e trava antialucinação coerentes com o bloco
+for (const b of blocks) {
+  const pr = buildBlockPrompt(SUBJECTS[b.subjectId].name, b, 9);
+  const stated = `${b.focusTitle} ${b.topicHint}`.match(/(\d+)\s*(?:quest(?:ões|ão)|q\b)/i);
+  if (b.kind === 'questoes' || (b.kind === 'simulado' && b.subjectId !== 'discursiva')) {
+    if (stated && stated[1] !== '70') assert(pr.includes(`de ${stated[1]} questões`), `${b.id}: prompt não pede ${stated[1]} questões`);
+    if (stated?.[1] === '70') assert(pr.includes('Consumidor 20, Direito Público 15'), `${b.id}: simulado 70q sem composição`);
+    assert(/gabarito/.test(pr), `${b.id}: bateria sem retenção de gabarito`);
+  }
+  if (b.kind === 'revisao') assert(!pr.includes('do zero até'), `${b.id}: revisão com prompt de aula do zero`);
+  if (b.kind === 'revisao' && b.subjectId === 'discursiva') assert(!pr.includes('Gere '), `${b.id}: revisão gera caso novo`);
+  if (b.caseCount && b.aiTool === 'claude-corretor' && !b.isRewrite) assert(pr.includes(`Gere ${b.caseCount} `), `${b.id}: nº de casos`);
+  if (b.kind === 'questoes') for (const id of b.topicIds) assert(pr.includes(`- ${id}: `), `${b.id}: prompt sem o título de ${id}`);
+  if (!['nenhuma', 'claude-estrategista'].includes(b.aiTool)) assert(/REGRAS DE (FONTE|CONFERÊNCIA)/.test(pr), `${b.id}: prompt sem trava`);
+}
+
+// 7. Migração v1 -> v2 preserva o progresso
+const v1 = {
+  version: 1,
+  theme: 'light',
+  topics: [
+    { id: 'c1', subjectId: 'consumidor', title: 'antigo', status: 'questoes', questionsDone: 10, questionsRight: 7, reviews: { d1: { due: '2027-01-05', done: true } } },
+    { id: 'custom-1', subjectId: 'etica', title: 'Meu tópico', status: 'teoria', questionsDone: 0, questionsRight: 0, reviews: {}, custom: true },
+  ],
+  blocks: [{ id: 'b-2027-01-04-m', date: '2027-01-05', status: 'concluido', actualMinutes: 150, notes: 'n' }],
+  errors: [{ id: 'e1' }],
+  discursives: [{ id: 'd', scoreTech: 9, scoreApp: 3, scoreLang: 4, totalScore: 16 }],
+  setupChecklist: [{ id: 's3', done: true }, { id: 's6', done: true }],
+  customLinks: { notebookUrls: { etica: 'x' } },
+};
+const m = migrateState(v1);
+const mc1 = m.topics.find((t) => t.id === 'c1');
+const mb = m.blocks.find((b) => b.id === 'b-2027-01-04-m');
+assert(m.version === 2 && m.topics.length === 92 && m.blocks.length === 120, 'migração: contagens');
+assert(mc1.status === 'questoes' && mc1.questionsRight === 7 && mc1.reviews.d1.done && mc1.title !== 'antigo', 'migração: tópico');
+assert(m.topics.some((t) => t.id === 'custom-1'), 'migração: tópico personalizado');
+assert(mb.status === 'concluido' && mb.actualMinutes === 150 && mb.notes === 'n' && mb.date === '2027-01-05', 'migração: bloco');
+assert(m.discursives[0].scoreArg === 3 && m.errors.length === 1 && m.customLinks.notebookUrls.etica === 'x', 'migração: histórico');
+assert(m.setupChecklist.find((s) => s.id === 's3').done && !m.setupChecklist.find((s) => s.id === 's6').done, 'migração: checklist');
+assert(JSON.stringify(migrateState(m)) === JSON.stringify(m), 'migração: não é idempotente');
 
 // Summary by subject
 const hoursBySubj = {};

@@ -267,7 +267,7 @@ export function TodayView({
                 {activeDate === today ? 'Seu roteiro guiado de hoje' : `Próximo dia programado: ${formatFullBR(activeDate)}`}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                91 tópicos literais do Anexo II vinculados aos 120 blocos. Zero lacunas até 14/03.
+                91 tópicos (Anexo II e apoio), todos com bloco no cronograma até 14/03.
               </p>
             </div>
             <button
@@ -284,7 +284,9 @@ export function TodayView({
             const subj = SUBJECTS[block.subjectId];
             const tool = AI_TOOLS[block.aiTool];
             const secTool = block.secondaryTool ? AI_TOOLS[block.secondaryTool] : null;
-            const customNotebookUrl = state.customLinks.notebookUrls[block.subjectId];
+            // Simulado mistura disciplinas: não abrir o caderno (nem a pasta) só de Consumidor
+            const isMixedExam = block.kind === 'simulado' && block.subjectId !== 'discursiva';
+            const customNotebookUrl = isMixedExam ? undefined : state.customLinks.notebookUrls[block.subjectId];
             const toolUrl =
               block.aiTool === 'gemini-notebook' && customNotebookUrl
                 ? customNotebookUrl
@@ -295,7 +297,9 @@ export function TodayView({
                     : tool.url;
 
             const prompt = buildBlockPrompt(subj.name, block, state.settings.wordsPerLine);
-            const driveFolder = subj.driveKey
+            const driveFolder = isMixedExam
+              ? DRIVE_LINKS.folders.provas
+              : subj.driveKey
               ? DRIVE_LINKS.disciplinas[subj.driveKey as keyof typeof DRIVE_LINKS.disciplinas]
               : DRIVE_LINKS.folders.discursivas;
 

@@ -44,6 +44,7 @@ export function DiscursiveView({
   const [answer, setAnswer] = useState('');
   const [manualLines, setManualLines] = useState<string>('');
   const [handwritten, setHandwritten] = useState(false);
+  const [wplDraft, setWplDraft] = useState<string | null>(null);
   const [scoreTech, setScoreTech] = useState('');
   const [scoreArg, setScoreArg] = useState('');
   const [scoreLang, setScoreLang] = useState('');
@@ -95,8 +96,12 @@ Nota por caso (20), na proporção da Tabela 14.2 (30/15/15 em 60):
 - Língua Portuguesa (ortografia, pontuação, regência, concordância, parágrafos, margens e legibilidade): 0 a 5. Se os dois anteriores forem 0, este é 0.
 
 Verifique primeiro as causas de nota zero do item 14.7 (fuga ao tema, tipologia errada, desestruturação acentuada, lápis/outra cor, ilegível, identificação).
-A resposta deve ter de 15 a 20 linhas manuscritas (abaixo de 15 há perda de pontos — 14.7.1; o que excede 20 é desconsiderado — 14.5).
-Linhas reais informadas: ${effectiveLines} linhas (${wordCount} palavras | calibração: ${wordsPerLine} pal./linha). Não estime.
+A resposta deve ter de 15 a 20 linhas manuscritas (fora desses limites há perda de pontos — 14.7.1; texto fora do espaço da resposta é desconsiderado — 14.5).
+${
+  manualLines
+    ? `Linhas reais, contadas no papel: ${effectiveLines}. Não estime.`
+    : `Linhas ESTIMADAS pelo painel: ${effectiveLines} (${wordCount} palavras ÷ ${wordsPerLine} por linha). Não contei no papel; trate como aproximação.`
+}
 Confira cada artigo citado nas leis anexadas. Artigo que não puder conferir: marque "NÃO CONFERIDO".
 
 TEMA: ${subjectFocus}
@@ -238,10 +243,13 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
                 type="number"
                 min={5}
                 max={16}
-                value={wordsPerLine}
-                onChange={(e) =>
-                  onUpdateSettings({ wordsPerLine: Math.max(5, Math.min(16, Number(e.target.value) || 9)) })
-                }
+                value={wplDraft ?? wordsPerLine}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  setWplDraft(e.target.value);
+                  if (n >= 5 && n <= 16) onUpdateSettings({ wordsPerLine: n });
+                }}
+                onBlur={() => setWplDraft(null)}
                 className="w-12 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-center font-mono text-xs dark:border-slate-700 dark:bg-slate-800"
               />
             </div>

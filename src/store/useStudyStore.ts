@@ -14,7 +14,10 @@ import { generateInitialSchedule } from '../data/schedule';
 import { addDays, getTodayISO } from '../utils/dates';
 
 const STORAGE_KEY = 'procon-es-2027-study-state-v1';
+const BACKUP_KEY = `${STORAGE_KEY}-backup`;
 const CURRENT_VERSION = 2;
+// Itens cuja tarefa mudou na v2: o "feito" antigo não vale para a tarefa nova
+const SETUP_CHANGED_IN_V2 = new Set(['s1', 's2', 's5', 's6']);
 
 function createInitialState(): StudyState {
   return {
@@ -36,7 +39,7 @@ function createInitialState(): StudyState {
   };
 }
 
-function migrateState(raw: unknown): StudyState {
+export function migrateState(raw: unknown): StudyState {
   const base = createInitialState();
   if (!raw || typeof raw !== 'object') return base;
 
@@ -86,8 +89,8 @@ function migrateState(raw: unknown): StudyState {
     if (!old) return fresh;
     return {
       ...fresh,
-      // Keep user-rescheduled date only if already on v2+
-      date: oldVersion >= CURRENT_VERSION && old.date ? old.date : fresh.date,
+      // As datas-base não mudaram entre versões: data diferente = remarcada pelo usuário
+      date: old.date || fresh.date,
       status: old.status ?? fresh.status,
       actualMinutes: old.actualMinutes,
       questionsDone: old.questionsDone,
@@ -100,7 +103,7 @@ function migrateState(raw: unknown): StudyState {
   const oldSetupById = new Map<string, boolean>();
   if (Array.isArray(parsed.setupChecklist)) {
     for (const s of parsed.setupChecklist) {
-      if (s && typeof s.id === 'string') {
+      if (s && typeof s.id === 'string' && !(oldVersion < 2 && SETUP_CHANGED_IN_V2.has(s.id))) {
         oldSetupById.set(s.id, Boolean(s.done));
       }
     }
@@ -140,12 +143,25 @@ function migrateState(raw: unknown): StudyState {
   };
 }
 
-function loadState(): StudyState {
+/** Guarda o estado bruto antes de migrar (ou se estiver ilegível), para nada se perder. */
+function backupRaw(raw: string) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    return migrateState(JSON.parse(raw));
+    localStorage.setItem(BACKUP_KEY, raw);
   } catch {
+    // sem espaço: segue sem cópia
+  }
+}
+
+function loadState(): StudyState {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw);
+    if (parsed?.version !== CURRENT_VERSION) backupRaw(raw);
+    return migrateState(parsed);
+  } catch {
+    if (raw) backupRaw(raw);
     return createInitialState();
   }
 }
