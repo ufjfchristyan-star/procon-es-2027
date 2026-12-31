@@ -5,6 +5,7 @@ import { SUBJECT_ORDER, SUBJECTS } from '../data/syllabus';
 import { ErrorEntry, ErrorType, StudyState, SubjectId } from '../types';
 import { formatMinutes, formatShortBR, getTodayISO } from '../utils/dates';
 import { examVerdict, isMixedExam } from '../utils/exam';
+import { useDraft } from '../utils/useDraft';
 import { CopyButton } from './CopyButton';
 
 interface ErrorsViewProps {
@@ -24,11 +25,11 @@ const ERROR_TYPE_LABELS: Record<ErrorType, string> = {
 
 export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError }: ErrorsViewProps) {
   const [subjectId, setSubjectId] = useState<SubjectId>('consumidor');
-  const [topic, setTopic] = useState('');
+  const [topic, setTopic] = useDraft<string>('erro-topic', '');
   const [errorType, setErrorType] = useState<ErrorType>('pegadinha');
-  const [mistake, setMistake] = useState('');
-  const [correction, setCorrection] = useState('');
-  const [mnemonic, setMnemonic] = useState('');
+  const [mistake, setMistake] = useDraft<string>('erro-mistake', '');
+  const [correction, setCorrection] = useDraft<string>('erro-correction', '');
+  const [mnemonic, setMnemonic] = useDraft<string>('erro-mnemonic', '');
   const [filterSubj, setFilterSubj] = useState<SubjectId | 'all'>('all');
 
   const statsBySubject = useMemo(() => {
@@ -342,7 +343,8 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
                     </button>
                     <button
                       type="button"
-                      onClick={() => onDeleteError(e.id)}
+                      aria-label="Excluir erro"
+                      onClick={() => window.confirm('Excluir este erro do caderno?') && onDeleteError(e.id)}
                       className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

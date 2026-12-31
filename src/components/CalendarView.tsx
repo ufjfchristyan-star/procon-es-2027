@@ -11,6 +11,8 @@ import { AI_TOOLS, buildBlockPrompt } from '../data/aiGuides';
 import { EXAM_INFO } from '../data/driveLinks';
 import { SUBJECTS } from '../data/syllabus';
 import { BlockStatus, StudyBlock, StudyState } from '../types';
+import { weekOfDate } from '../data/schedule';
+import { blockToolUrl } from '../utils/exam';
 import { formatFullBR, formatMinutes, formatShortBR, getTodayISO, parseISODate } from '../utils/dates';
 import { CopyButton } from './CopyButton';
 
@@ -18,10 +20,11 @@ interface CalendarViewProps {
   state: StudyState;
   onSetBlockStatus: (blockId: string, status: BlockStatus) => void;
   onRescheduleBlock: (blockId: string, newDate: string) => void;
+  onLogBlock: (blockId: string) => void;
 }
 
-export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: CalendarViewProps) {
-  const [selectedWeek, setSelectedWeek] = useState(1);
+export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock, onLogBlock }: CalendarViewProps) {
+  const [selectedWeek, setSelectedWeek] = useState(() => weekOfDate(getTodayISO()));
   const [mode, setMode] = useState<'semana' | 'mes'>('semana');
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [moveDate, setMoveDate] = useState('');
@@ -384,9 +387,9 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
                       state.settings.wordsPerLine,
                     )}
                   />
-                  {AI_TOOLS[selectedBlock.aiTool].url && (
+                  {blockToolUrl(selectedBlock, state.customLinks) && (
                     <a
-                      href={AI_TOOLS[selectedBlock.aiTool].url}
+                      href={blockToolUrl(selectedBlock, state.customLinks)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
@@ -406,21 +409,22 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
                 <input
                   type="date"
                   value={moveDate}
-                  min="2027-01-04"
-                  max="2027-03-14"
+                  min={EXAM_INFO.startDate}
+                  max={EXAM_INFO.examDate}
                   onChange={(e) => setMoveDate(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
               <button
                 type="button"
+                disabled={!(moveDate >= EXAM_INFO.startDate && moveDate <= EXAM_INFO.examDate)}
                 onClick={() => {
                   if (moveDate) {
                     onRescheduleBlock(selectedBlock.id, moveDate);
                     setSelectedBlockId(null);
                   }
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300"
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-700 disabled:opacity-35 dark:text-sky-300"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Mover
@@ -431,10 +435,9 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock }: Cal
               <button
                 type="button"
                 onClick={() => {
-                  onSetBlockStatus(
-                    selectedBlock.id,
-                    selectedBlock.status === 'concluido' ? 'pendente' : 'concluido',
-                  );
+                  // Concluir passa pelo registro: é ele que lança acertos e agenda as revisões
+                  if (selectedBlock.status === 'concluido') onSetBlockStatus(selectedBlock.id, 'pendente');
+                  else onLogBlock(selectedBlock.id);
                   setSelectedBlockId(null);
                 }}
                 className={`rounded-lg px-4 py-1.5 text-xs font-bold ${

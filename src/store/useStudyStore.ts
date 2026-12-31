@@ -3,6 +3,7 @@ import {
   BlockStatus,
   DiscursiveAttempt,
   ErrorEntry,
+  ErrorType,
   StudyBlock,
   StudyState,
   SubjectScores,
@@ -10,12 +11,13 @@ import {
   Topic,
   TopicStatus,
 } from '../types';
-import { INITIAL_SETUP_CHECKLIST, INITIAL_TOPICS } from '../data/syllabus';
+import { INITIAL_SETUP_CHECKLIST, INITIAL_TOPICS, SUBJECTS } from '../data/syllabus';
 import { generateInitialSchedule, phaseOfWeek, weekOfDate } from '../data/schedule';
 import { addDays, getTodayISO } from '../utils/dates';
 
-const STORAGE_KEY = 'procon-es-2027-study-state-v1';
+export const STORAGE_KEY = 'procon-es-2027-study-state-v1';
 const BACKUP_KEY = `${STORAGE_KEY}-backup`;
+const LAST_EXPORT_KEY = 'procon-es-2027-ultimo-backup';
 const CURRENT_VERSION = 2;
 // Itens cuja tarefa mudou na v2: o "feito" antigo não vale para a tarefa nova
 const SETUP_CHANGED_IN_V2 = new Set(['s1', 's2', 's5', 's6']);
@@ -37,6 +39,20 @@ function createInitialState(): StudyState {
       claudeEstrategistaUrl: 'https://claude.ai',
       claudeCorretorUrl: 'https://claude.ai',
     },
+  };
+}
+
+const ERROR_TYPES: ErrorType[] = ['lei_seca', 'pegadinha', 'falta_base', 'desatencao', 'tempo'];
+const validDate = (d: unknown): string => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : getTodayISO());
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
+
+/** Registro com campo inválido é corrigido, não descartado: antes, um só derrubava a tela inteira. */
+function repairError(e: ErrorEntry): ErrorEntry {
+  return {
+    ...e,
+    date: validDate(e.date),
+    subjectId: e.subjectId in SUBJECTS ? e.subjectId : 'consumidor',
+    errorType: ERROR_TYPES.includes(e.errorType) ? e.errorType : 'falta_base',
   };
 }
 
@@ -72,8 +88,8 @@ export function migrateState(raw: unknown): StudyState {
     };
   });
   for (const t of parsed.topics) {
-    if (t && t.custom && !canonicalTopicIds.has(t.id)) {
-      mergedTopics.push(t);
+    if (t && t.custom && !canonicalTopicIds.has(t.id) && t.subjectId in SUBJECTS) {
+      mergedTopics.push({ ...t, reviews: isObject(t.reviews) ? t.reviews : {} });
     }
   }
 
@@ -120,8 +136,9 @@ export function migrateState(raw: unknown): StudyState {
 
   // 4. Migrate discursives (scoreApp -> scoreArg)
   const mergedDiscursives: DiscursiveAttempt[] = Array.isArray(parsed.discursives)
-    ? parsed.discursives.map((d) => ({
+    ? parsed.discursives.filter(isObject).map((d) => ({
         ...d,
+        date: validDate(d.date),
         scoreArg: d.scoreArg ?? d.scoreApp,
       }))
     : [];
@@ -137,7 +154,7 @@ export function migrateState(raw: unknown): StudyState {
     },
     topics: mergedTopics,
     blocks: mergedBlocks,
-    errors: Array.isArray(parsed.errors) ? parsed.errors : [],
+    errors: Array.isArray(parsed.errors) ? parsed.errors.filter(isObject).map(repairError) : [],
     discursives: mergedDiscursives,
     setupChecklist: mergedSetup,
     customLinks: {
@@ -178,16 +195,47 @@ export function advanceStatus(current: TopicStatus, next: TopicStatus): TopicSta
   return STATUS_RANK[next] > STATUS_RANK[current] ? next : current;
 }
 
+function readKey(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function useStudyStore() {
   const [state, setState] = useState<StudyState>(loadState);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [lastExport, setLastExport] = useState<string | null>(() => readKey(LAST_EXPORT_KEY));
+  const [hasPrevious, setHasPrevious] = useState(() => readKey(BACKUP_KEY) !== null);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      setSaveFailed(false);
     } catch {
-      // ignore storage quota errors
+      setSaveFailed(true);
     }
   }, [state]);
+
+  // Painel aberto em duas abas: adota o que a outra gravou, em vez de sobrescrever
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        setState(migrateState(JSON.parse(e.newValue)));
+      } catch {
+        // gravação ilegível da outra aba: mantém o estado atual
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Pede ao navegador para não descartar os dados quando faltar espaço
+  useEffect(() => {
+    navigator.storage?.persist?.().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -232,10 +280,11 @@ export function useStudyStore() {
                 actualMinutes:
                   extras?.actualMinutes ??
                   (status === 'concluido' ? b.actualMinutes ?? b.durationMin : b.actualMinutes),
-                questionsDone: extras?.questionsDone ?? b.questionsDone,
-                questionsRight: extras?.questionsRight ?? b.questionsRight,
-                bySubject: extras?.bySubject ?? b.bySubject,
-                notes: extras?.notes ?? b.notes,
+                // Com o formulário salvo, campo vazio apaga o valor antigo
+                questionsDone: extras ? extras.questionsDone : b.questionsDone,
+                questionsRight: extras ? extras.questionsRight : b.questionsRight,
+                bySubject: extras ? extras.bySubject : b.bySubject,
+                notes: extras ? extras.notes : b.notes,
               }
             : b,
         ),
@@ -443,7 +492,31 @@ export function useStudyStore() {
     a.download = `procon-es-2027-backup-${getTodayISO()}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    const today = getTodayISO();
+    setLastExport(today);
+    try {
+      localStorage.setItem(LAST_EXPORT_KEY, today);
+    } catch {
+      // o lembrete volta na próxima visita
+    }
   }, [state]);
+
+  /** Guarda o estado atual antes de uma troca total, para permitir desfazer. */
+  const keepPrevious = useCallback(() => {
+    backupRaw(JSON.stringify(state));
+    setHasPrevious(readKey(BACKUP_KEY) !== null);
+  }, [state]);
+
+  const restorePrevious = useCallback((): boolean => {
+    try {
+      const previous = migrateState(JSON.parse(readKey(BACKUP_KEY) ?? ''));
+      keepPrevious();
+      setState(previous);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [keepPrevious]);
 
   const importBackup = useCallback(async (file: File): Promise<boolean> => {
     try {
@@ -452,19 +525,26 @@ export function useStudyStore() {
       if (!parsed || !Array.isArray(parsed.topics) || !Array.isArray(parsed.blocks)) {
         return false;
       }
-      setState(migrateState(parsed));
+      const next = migrateState(parsed);
+      keepPrevious();
+      setState(next);
       return true;
     } catch {
       return false;
     }
-  }, []);
+  }, [keepPrevious]);
 
   const resetAll = useCallback(() => {
+    keepPrevious();
     setState(createInitialState());
-  }, []);
+  }, [keepPrevious]);
 
   return {
     state,
+    saveFailed,
+    lastExport,
+    hasPrevious,
+    restorePrevious,
     toggleTheme,
     updateSettings,
     updateBlock,

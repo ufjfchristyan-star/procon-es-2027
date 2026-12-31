@@ -20,12 +20,17 @@ import { DRIVE_LINKS, EXAM_INFO } from '../data/driveLinks';
 import { SUBJECTS } from '../data/syllabus';
 import { BlockStatus, StudyBlock, StudyState, SubjectId, SubjectScores, TopicStatus } from '../types';
 import { diffDays, formatFullBR, formatMinutes, getTodayISO } from '../utils/dates';
-import { EXAM_SUBJECTS, examVerdict, isFullExam, isMixedExam, sumScores } from '../utils/exam';
+import { blockToolUrl, EXAM_SUBJECTS, examVerdict, isFullExam, isMixedExam, sumScores } from '../utils/exam';
 import { useStopwatch } from '../utils/useStopwatch';
 import { CopyButton } from './CopyButton';
 
 interface TodayViewProps {
   state: StudyState;
+  lastExport: string | null;
+  onExport: () => void;
+  /** Bloco de outro dia, vindo da Agenda, para abrir direto no registro */
+  logBlockId: string | null;
+  onLogClosed: () => void;
   onSetBlockStatus: (
     blockId: string,
     status: BlockStatus,
@@ -48,6 +53,10 @@ const TIMER_PRESETS = [
 
 export function TodayView({
   state,
+  lastExport,
+  onExport,
+  logBlockId,
+  onLogClosed,
   onSetBlockStatus,
   onSetTopicsStatusBulk,
   onMarkReviewDone,
@@ -158,6 +167,22 @@ export function TodayView({
     }
   };
 
+  useEffect(() => {
+    const block = logBlockId && state.blocks.find((b) => b.id === logBlockId);
+    if (block) openLogModal(block);
+    // só ao chegar da Agenda: reabrir a cada mudança de estado apagaria o que está sendo digitado
+    // eslint-disable-next-line
+  }, [logBlockId]);
+
+  const closeLogModal = () => {
+    setLoggingBlock(null);
+    onLogClosed();
+  };
+
+  const hasProgress =
+    state.blocks.some((b) => b.status === 'concluido') || state.errors.length > 0 || state.discursives.length > 0;
+  const backupDue = hasProgress && (!lastExport || diffDays(lastExport, today) >= 7);
+
   // Linha só com total e sem acertos = ainda não lançada; nada lançado = conclui sem placar
   const loggingMixed = loggingBlock !== null && isMixedExam(loggingBlock);
   const scoreRows = EXAM_SUBJECTS.map((id) => ({ id, row: logBySubject[id] ?? { done: '', right: '' } }));
@@ -177,7 +202,7 @@ export function TodayView({
     const scores = parsedScores;
     const total = scores ? sumScores(scores) : null;
     onSetBlockStatus(loggingBlock.id, 'concluido', {
-      actualMinutes: Number(logMin) || loggingBlock.durationMin,
+      actualMinutes: Number(logMin) > 0 ? Number(logMin) : loggingBlock.durationMin,
       questionsDone: total ? total.done : logQDone ? Number(logQDone) : undefined,
       questionsRight: total ? total.right : logQRight ? Number(logQRight) : undefined,
       bySubject: scores ?? undefined,
@@ -186,7 +211,7 @@ export function TodayView({
     if (logTopicUpdate !== 'manter' && selectedTopicIds.length > 0) {
       onSetTopicsStatusBulk(selectedTopicIds, logTopicUpdate);
     }
-    setLoggingBlock(null);
+    closeLogModal();
   };
 
   const setupDone = state.setupChecklist.filter((i) => i.done).length;
@@ -271,6 +296,16 @@ export function TodayView({
             <Waves className="h-3.5 w-3.5 text-cyan-500" />
             Sáb/Dom: 07h–09h30 (praia livre!)
           </span>
+          {backupDue && (
+            <button
+              type="button"
+              onClick={onExport}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-500/25 dark:text-sky-300"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {lastExport ? 'Backup com 7 dias ou mais' : 'Você ainda não fez backup'} — baixar agora
+            </button>
+          )}
           {overdueCount > 0 && (
             <button
               type="button"
@@ -313,15 +348,7 @@ export function TodayView({
             // Simulado mistura disciplinas: não abrir o caderno (nem a pasta) só de Consumidor
             const mixed = isMixedExam(block);
             const verdict = examVerdict(block);
-            const customNotebookUrl = mixed ? undefined : state.customLinks.notebookUrls[block.subjectId];
-            const toolUrl =
-              block.aiTool === 'gemini-notebook' && customNotebookUrl
-                ? customNotebookUrl
-                : block.aiTool === 'claude-corretor'
-                  ? state.customLinks.claudeCorretorUrl || tool.url
-                  : block.aiTool === 'claude-estrategista'
-                    ? state.customLinks.claudeEstrategistaUrl || tool.url
-                    : tool.url;
+            const toolUrl = blockToolUrl(block, state.customLinks);
 
             const prompt = buildBlockPrompt(subj.name, block, state.settings.wordsPerLine);
             const driveFolder = mixed
@@ -808,7 +835,7 @@ export function TodayView({
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setLoggingBlock(null)}
+                onClick={closeLogModal}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300"
               >
                 Cancelar

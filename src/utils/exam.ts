@@ -1,5 +1,6 @@
+import { AI_TOOLS } from '../data/aiGuides';
 import { INITIAL_TOPICS, SUBJECTS, SUBJECT_ORDER } from '../data/syllabus';
-import { StudyBlock, SubjectId, SubjectScores } from '../types';
+import { StudyBlock, StudyState, SubjectId, SubjectScores } from '../types';
 
 export const EXAM_SUBJECTS: SubjectId[] = SUBJECT_ORDER.filter((id) => id !== 'discursiva');
 
@@ -37,4 +38,14 @@ export function examVerdict(block: StudyBlock): { ok: boolean; text: string } | 
   return right >= 35
     ? { ok: true, text: `Acima do mínimo: ${right}/70, sem zerar Português ou Consumidor` }
     : { ok: false, text: `Abaixo do mínimo: ${right}/70 (corte de 35)` };
+}
+
+/** Link da ferramenta do bloco, com o caderno ou Project cadastrado pelo usuário quando houver. */
+export function blockToolUrl(block: StudyBlock, links: StudyState['customLinks']): string | undefined {
+  const fallback = AI_TOOLS[block.aiTool].url;
+  if (block.aiTool === 'claude-corretor') return links.claudeCorretorUrl || fallback;
+  if (block.aiTool === 'claude-estrategista') return links.claudeEstrategistaUrl || fallback;
+  // Simulado mistura disciplinas: não abre o caderno de uma só
+  if (block.aiTool === 'gemini-notebook' && !isMixedExam(block)) return links.notebookUrls[block.subjectId] || fallback;
+  return fallback;
 }

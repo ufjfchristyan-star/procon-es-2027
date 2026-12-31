@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BarChart3,
   BookOpenCheck,
@@ -17,6 +17,7 @@ import { SyllabusView } from './components/SyllabusView';
 import { DiscursiveView } from './components/DiscursiveView';
 import { ErrorsView } from './components/ErrorsView';
 import { AiHubView } from './components/AiHubView';
+import { getTodayISO } from './utils/dates';
 
 type TabId = 'hoje' | 'calendario' | 'edital' | 'discursiva' | 'erros' | 'ias';
 
@@ -32,6 +33,19 @@ const NAV_ITEMS: { id: TabId; label: string; short: string; icon: typeof Home }[
 export default function App() {
   const [tab, setTab] = useState<TabId>('hoje');
   const store = useStudyStore();
+  const [logBlockId, setLogBlockId] = useState<string | null>(null);
+
+  // Painel aberto de um dia para o outro: redesenha quando a data muda
+  const [, setDay] = useState(getTodayISO);
+  useEffect(() => {
+    const check = () => setDay(getTodayISO());
+    const id = window.setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
   const isDark = store.state.theme === 'dark';
 
   return (
@@ -112,9 +126,26 @@ export default function App() {
 
         {/* Main Content */}
         <main className="min-w-0 flex-1 px-4 pb-24 pt-5 sm:px-6 lg:pb-10 lg:pt-6">
+          {store.saveFailed && (
+            <div role="alert" className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/15 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
+              O navegador não conseguiu salvar as últimas alterações.{' '}
+              <button type="button" onClick={store.exportBackup} className="underline">
+                Exporte o backup agora
+              </button>{' '}
+              antes de fechar esta página.
+            </div>
+          )}
           {tab === 'hoje' && (
             <TodayView
               state={store.state}
+              lastExport={store.lastExport}
+              onExport={store.exportBackup}
+              logBlockId={logBlockId}
+              onLogClosed={() => {
+                if (!logBlockId) return;
+                setLogBlockId(null);
+                setTab('calendario');
+              }}
               onSetBlockStatus={store.setBlockStatus}
               onSetTopicsStatusBulk={store.setTopicsStatusBulk}
               onMarkReviewDone={store.markReviewDone}
@@ -127,6 +158,10 @@ export default function App() {
               state={store.state}
               onSetBlockStatus={store.setBlockStatus}
               onRescheduleBlock={store.rescheduleBlockToDate}
+              onLogBlock={(id) => {
+                setLogBlockId(id);
+                setTab('hoje');
+              }}
             />
           )}
           {tab === 'edital' && (
@@ -164,6 +199,9 @@ export default function App() {
               onExport={store.exportBackup}
               onImport={store.importBackup}
               onResetAll={store.resetAll}
+              lastExport={store.lastExport}
+              hasPrevious={store.hasPrevious}
+              onRestorePrevious={store.restorePrevious}
             />
           )}
         </main>

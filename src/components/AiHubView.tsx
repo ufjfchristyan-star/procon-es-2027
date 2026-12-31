@@ -22,6 +22,9 @@ interface AiHubViewProps {
   onExport: () => void;
   onImport: (file: File) => Promise<boolean>;
   onResetAll: () => void;
+  lastExport: string | null;
+  hasPrevious: boolean;
+  onRestorePrevious: () => boolean;
 }
 
 export function AiHubView({
@@ -31,15 +34,23 @@ export function AiHubView({
   onExport,
   onImport,
   onResetAll,
+  lastExport,
+  hasPrevious,
+  onRestorePrevious,
 }: AiHubViewProps) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [importMsg, setImportMsg] = useState('');
+  const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    const ok = await onImport(f);
-    setImportMsg(ok ? 'Backup restaurado com sucesso!' : 'Arquivo inválido — use um JSON exportado por este painel.');
+    if (window.confirm('Importar substitui todo o progresso deste navegador pelo do arquivo. Continuar?')) {
+      const ok = await onImport(f);
+      setImportMsg({
+        ok,
+        text: ok ? 'Backup restaurado com sucesso!' : 'Arquivo inválido — use um JSON exportado por este painel.',
+      });
+    }
     e.target.value = '';
   };
 
@@ -55,7 +66,7 @@ export function AiHubView({
           Cada ferramenta tem um papel exato. Lembrete do Edital 001/2026: apenas legislação vigente até 29–30/12/2026 cai (salvo retificação).
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {Object.values(AI_TOOLS)
             .filter((t) => t.id !== 'nenhuma')
             .map((t) => (
@@ -99,6 +110,14 @@ export function AiHubView({
           </div>
           <div className="flex flex-wrap gap-2">
             <a
+              href={DRIVE_LINKS.guiaDoc.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+            >
+              Guia dos cadernos <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
               href={DRIVE_LINKS.playbookDoc.url}
               target="_blank"
               rel="noreferrer"
@@ -117,7 +136,7 @@ export function AiHubView({
           </div>
         </div>
 
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {Object.values(DRIVE_LINKS.folders).map((f) => (
             <a
               key={f.url}
@@ -136,7 +155,7 @@ export function AiHubView({
         <div className="mt-3 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           Subpastas por Disciplina (02_Disciplinas/)
         </div>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {Object.values(DRIVE_LINKS.disciplinas).map((d) => (
             <a
               key={d.url}
@@ -161,7 +180,7 @@ export function AiHubView({
           Depois que criar os cadernos no Gemini Notebook e os 2 Projects no Claude Pro, cole as URLs aqui.
         </p>
 
-        <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div>
             <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Claude Project — Estrategista</label>
             <input
@@ -225,7 +244,7 @@ export function AiHubView({
         <h3 className="text-base font-bold text-slate-900 dark:text-white">
           Fontes Oficiais Gratuitas — Lei Seca & Manuais (Anexo II)
         </h3>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {SUBJECT_ORDER.filter((id) => id !== 'discursiva').flatMap((id) =>
             SUBJECTS[id].officialLaws.map((law) => (
               <a
@@ -246,7 +265,7 @@ export function AiHubView({
           <FileText className="h-4 w-4 text-amber-500" />
           Bancos de Provas Reais (Separados de Lei Seca)
         </h4>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <a
             href="https://www.avalia.org.br"
             target="_blank"
@@ -311,7 +330,8 @@ export function AiHubView({
           Backup & Sincronização PC ↔ Celular
         </h3>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-          Seus dados ficam 100% privados neste navegador (versão de esquema v{state.version}). Exporte o arquivo <code>.json</code> para o seu Drive 5TB sempre que quiser sincronizar com o celular.
+          Seus dados ficam 100% privados neste navegador (versão de esquema v{state.version}). Exporte o arquivo <code>.json</code> para o seu Drive 5TB sempre que quiser sincronizar com o celular.{' '}
+          <strong>Último backup: {lastExport ? lastExport.split('-').reverse().join('/') : 'nenhum'}.</strong>
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -331,6 +351,20 @@ export function AiHubView({
             Importar Backup (.json)
           </button>
           <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleFile} className="hidden" />
+          {hasPrevious && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Voltar ao progresso de antes da última importação ou reset?')) {
+                  const ok = onRestorePrevious();
+                  setImportMsg({ ok, text: ok ? 'Cópia anterior restaurada.' : 'Não foi possível ler a cópia anterior.' });
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-200"
+            >
+              Desfazer importação/reset
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -344,7 +378,11 @@ export function AiHubView({
             Resetar dados
           </button>
         </div>
-        {importMsg && <p className="mt-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">{importMsg}</p>}
+        {importMsg && (
+          <p className={`mt-2 text-xs font-medium ${importMsg.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+            {importMsg.text}
+          </p>
+        )}
       </div>
     </div>
   );

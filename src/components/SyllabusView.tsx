@@ -291,7 +291,7 @@ export function SyllabusView({
                   {t.custom && (
                     <button
                       type="button"
-                      onClick={() => onDeleteTopic(t.id)}
+                      onClick={() => window.confirm('Remover este tópico?') && onDeleteTopic(t.id)}
                       className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
                       title="Remover tópico personalizado"
                     >

@@ -4,6 +4,7 @@ import { SOURCE_RULES_BLOCK } from '../data/aiGuides';
 import { DRIVE_LINKS } from '../data/driveLinks';
 import { DiscursiveAttempt, StudyState } from '../types';
 import { formatShortBR, getTodayISO } from '../utils/dates';
+import { useDraft } from '../utils/useDraft';
 import { useStopwatch } from '../utils/useStopwatch';
 import { CopyButton } from './CopyButton';
 
@@ -39,17 +40,17 @@ export function DiscursiveView({
   onDeleteDiscursive,
   onUpdateSettings,
 }: DiscursiveViewProps) {
-  const [title, setTitle] = useState('');
-  const [subjectFocus, setSubjectFocus] = useState(CASE_TEMAS[0]);
-  const [casePrompt, setCasePrompt] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [manualLines, setManualLines] = useState<string>('');
-  const [handwritten, setHandwritten] = useState(false);
+  const [title, setTitle] = useDraft<string>('disc-title', '');
+  const [subjectFocus, setSubjectFocus] = useDraft<string>('disc-tema', CASE_TEMAS[0]);
+  const [casePrompt, setCasePrompt] = useDraft<string>('disc-casePrompt', '');
+  const [answer, setAnswer] = useDraft<string>('disc-answer', '');
+  const [manualLines, setManualLines] = useDraft<string>('disc-linhas', '');
+  const [handwritten, setHandwritten] = useDraft<boolean>('disc-a-mao', false);
   const [wplDraft, setWplDraft] = useState<string | null>(null);
-  const [scoreTech, setScoreTech] = useState('');
-  const [scoreArg, setScoreArg] = useState('');
-  const [scoreLang, setScoreLang] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [scoreTech, setScoreTech] = useDraft<string>('disc-scoreTech', '');
+  const [scoreArg, setScoreArg] = useDraft<string>('disc-scoreArg', '');
+  const [scoreLang, setScoreLang] = useDraft<string>('disc-scoreLang', '');
+  const [feedback, setFeedback] = useDraft<string>('disc-feedback', '');
 
   // 35-min stopwatch per case (3 × 35 = 105 min within 5h exam)
   const { seconds, running, toggle: toggleTimer, reset: resetTimer } = useStopwatch('procon-es-2027-timer-discursiva');
@@ -467,7 +468,8 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
                   )}
                   <button
                     type="button"
-                    onClick={() => onDeleteDiscursive(d.id)}
+                    aria-label="Excluir caso"
+                    onClick={() => window.confirm('Excluir este caso do histórico?') && onDeleteDiscursive(d.id)}
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

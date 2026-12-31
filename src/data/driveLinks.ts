@@ -3,6 +3,10 @@ export const DRIVE_LINKS = {
     name: 'PROCON-ES 2027 - Agente (Direito)',
     url: 'https://drive.google.com/drive/folders/1B1blh8UCqXv8WeaD5LiU3scPmHZmJOJH',
   },
+  guiaDoc: {
+    name: '00 LEIA PRIMEIRO — Guia dos cadernos NotebookLM e Projects',
+    url: 'https://docs.google.com/document/d/1-E8idVVMo7pRLzHB3HovbrFzib-f2XAjvS_R2QlyEw0/edit',
+  },
   playbookDoc: {
     name: 'Playbook Mestre — Google AI Pro + Claude Pro',
     url: 'https://docs.google.com/document/d/1ln4meSm0BMm80FPciGf4rtOdvaBIiSKpjvJtWsDi6s4/edit',
