@@ -6,6 +6,7 @@ import { DiscursiveAttempt, StudyState } from '../types';
 import { formatShortBR, getTodayISO } from '../utils/dates';
 import { useDraft } from '../utils/useDraft';
 import { useStopwatch } from '../utils/useStopwatch';
+import { isValidLink } from '../utils/exam';
 import { CopyButton } from './CopyButton';
 
 interface DiscursiveViewProps {
@@ -172,7 +173,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               <div className="text-[10px] text-slate-600 dark:text-slate-300">média /20</div>
             </div>
             <a
-              href={state.customLinks.claudeCorretorUrl || 'https://claude.ai'}
+              href={isValidLink(state.customLinks.claudeCorretorUrl) ? state.customLinks.claudeCorretorUrl : 'https://claude.ai'}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
@@ -199,6 +200,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
                 Tema (Consumidor, Dir. Público ou Dir. Privado)
               </label>
               <select
+                aria-label="Tema (Consumidor, Dir. Público ou Dir. Privado)"
                 value={subjectFocus}
                 onChange={(e) => setSubjectFocus(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
@@ -213,6 +215,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
             <div>
               <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Título curto (opcional)</label>
               <input
+                aria-label="Título curto (opcional)"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Ex.: Simulado #2 — Caso 2 (Licitação)"
@@ -237,6 +240,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
                 type="number"
                 min={5}
                 max={16}
+                aria-label="Palavras por linha à mão"
                 value={wplDraft ?? wordsPerLine}
                 onChange={(e) => {
                   const n = Number(e.target.value);
@@ -254,6 +258,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               Enunciado do caso (cole o que o Claude gerou)
             </label>
             <textarea
+              aria-label="Enunciado do caso (cole o que o Claude gerou)"
               rows={3}
               value={casePrompt}
               onChange={(e) => setCasePrompt(e.target.value)}
@@ -293,6 +298,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
                   type="number"
                   min={0}
                   max={40}
+                  aria-label="Número real de linhas no papel"
                   value={manualLines}
                   onChange={(e) => setManualLines(e.target.value)}
                   placeholder="Papel"
@@ -303,6 +309,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
             </div>
             <textarea
               rows={10}
+              aria-label="Sua resposta"
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
               placeholder="Escreva à mão no papel pautado e transcreva aqui (ou rascunhe aqui primeiro) para o Claude corrigir na Tabela 14.2 (10/5/5)..."
@@ -346,6 +353,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               </button>
               <button
                 type="button"
+                aria-label="Zerar cronômetro"
                 onClick={resetTimer}
                 className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700"
               >
@@ -360,6 +368,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               <div>
                 <label className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Técnico /10</label>
                 <input
+                  aria-label="Técnico /10"
                   type="number"
                   min={0}
                   max={10}
@@ -372,6 +381,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               <div>
                 <label className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Argum. /5</label>
                 <input
+                  aria-label="Argum. /5"
                   type="number"
                   min={0}
                   max={5}
@@ -385,6 +395,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
               <div>
                 <label className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Port. /5</label>
                 <input
+                  aria-label="Port. /5"
                   type="number"
                   min={0}
                   max={5}
@@ -406,6 +417,7 @@ Entregue: (1) nota por critério com o trecho que a justifica + Nota Final (/20)
                 Resumo do feedback / erros de português
               </label>
               <textarea
+                aria-label="Resumo do feedback / erros de português"
                 rows={3}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}

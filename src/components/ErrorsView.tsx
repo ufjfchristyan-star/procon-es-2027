@@ -216,6 +216,7 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
 
         <div className="grid gap-2.5 sm:grid-cols-3">
           <select
+            aria-label="Matéria do erro"
             value={subjectId}
             onChange={(e) => setSubjectId(e.target.value as SubjectId)}
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
@@ -227,12 +228,14 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
             ))}
           </select>
           <input
+            aria-label="Tópico"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             placeholder="Tópico (ex.: Decadência art. 26)"
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
           />
           <select
+            aria-label="Tipo de erro"
             value={errorType}
             onChange={(e) => setErrorType(e.target.value as ErrorType)}
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
@@ -248,6 +251,7 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
         <div className="grid gap-2.5 sm:grid-cols-2">
           <textarea
             rows={2}
+            aria-label="O que errei"
             value={mistake}
             onChange={(e) => setMistake(e.target.value)}
             placeholder="O que eu errei / confundi? (Ex.: Achei que o prazo de vício aparente durável era 30 dias.)"
@@ -255,6 +259,7 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
           />
           <textarea
             rows={2}
+            aria-label="Regra correta"
             value={correction}
             onChange={(e) => setCorrection(e.target.value)}
             placeholder="Regra correta (Ex.: CDC art. 26: 30 dias NÃO durável, 90 dias DURÁVEL.)"
@@ -264,6 +269,7 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
 
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
+            aria-label="Mnemônico (opcional)"
             value={mnemonic}
             onChange={(e) => setMnemonic(e.target.value)}
             placeholder="Mnemônico / gatilho mental (opcional)"
@@ -286,6 +292,7 @@ export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError 
             Erros registrados ({filteredErrors.length})
           </h3>
           <select
+            aria-label="Filtrar erros por matéria"
             value={filterSubj}
             onChange={(e) => setFilterSubj(e.target.value as SubjectId | 'all')}
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"

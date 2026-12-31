@@ -13,7 +13,7 @@ fs.writeFileSync(
   entryFile,
   `export { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST } from ${JSON.stringify(path.join(root, 'src/data/syllabus.ts'))};
 export { buildBlockPrompt } from ${JSON.stringify(path.join(root, 'src/data/aiGuides.ts'))};
-export { isMixedExam, examVerdict } from ${JSON.stringify(path.join(root, 'src/utils/exam.ts'))};
+export { isMixedExam, examVerdict, blockToolUrl } from ${JSON.stringify(path.join(root, 'src/utils/exam.ts'))};
 export { weekOfDate } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
 export { migrateState, advanceStatus } from ${JSON.stringify(path.join(root, 'src/store/useStudyStore.ts'))};
 export { generateInitialSchedule } from ${JSON.stringify(path.join(root, 'src/data/schedule.ts'))};
@@ -30,7 +30,7 @@ buildSync({
 });
 
 const mod = await import(pathToFileURL(outFile).href);
-const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState, advanceStatus, isMixedExam, examVerdict, weekOfDate } = mod;
+const { INITIAL_TOPICS, SUBJECTS, INITIAL_SETUP_CHECKLIST, generateInitialSchedule, buildBlockPrompt, migrateState, advanceStatus, isMixedExam, examVerdict, blockToolUrl, weekOfDate } = mod;
 
 const failures = [];
 const assert = (cond, msg) => {
@@ -133,7 +133,7 @@ for (const b of blocks) {
   if (!['nenhuma', 'claude-estrategista'].includes(b.aiTool)) assert(/REGRAS DE (FONTE|CONFERÊNCIA)/.test(pr), `${b.id}: prompt sem trava`);
 }
 
-// 7. Migração v1 -> v2 preserva o progresso
+// 7. Migração v1 -> v3 preserva o progresso
 const v1 = {
   version: 1,
   theme: 'light',
@@ -150,7 +150,7 @@ const v1 = {
 const m = migrateState(v1);
 const mc1 = m.topics.find((t) => t.id === 'c1');
 const mb = m.blocks.find((b) => b.id === 'b-2027-01-04-m');
-assert(m.version === 2 && m.topics.length === 92 && m.blocks.length === 120, 'migração: contagens');
+assert(m.version === 3 && m.topics.length === 92 && m.blocks.length === 120, 'migração: contagens');
 assert(mc1.status === 'questoes' && mc1.questionsRight === 7 && mc1.reviews.d1.done && mc1.title !== 'antigo', 'migração: tópico');
 assert(m.topics.some((t) => t.id === 'custom-1'), 'migração: tópico personalizado');
 assert(mb.status === 'concluido' && mb.actualMinutes === 150 && mb.notes === 'n' && mb.date === '2027-01-05', 'migração: bloco');
@@ -172,6 +172,16 @@ assert(!examVerdict(mk({ portugues: 0, consumidor: 20 })).ok, 'corte: zerou Port
 assert(!examVerdict(mk({ consumidor: 1 })).ok, 'corte: abaixo de 35');
 const kept = migrateState({ ...m, blocks: m.blocks.map((b) => (b.id === full.id ? mk({}) : b)) });
 assert(kept.blocks.find((b) => b.id === full.id).bySubject.consumidor.right === 10, 'placar por disciplina perdido ao recarregar');
+
+// 9. Registro inválido é corrigido, preparação não é remarcada e link inválido não é usado
+assert(m.errors[0].subjectId === 'consumidor' && /^\d{4}-\d{2}-\d{2}$/.test(m.errors[0].date), 'registro inválido não corrigido');
+assert(m.setupChecklist.find((s) => s.id === 's4').done, 'preparação concluída não marcada');
+const unticked = migrateState({ ...m, setupChecklist: m.setupChecklist.map((s) => ({ ...s, done: false })) });
+assert(unticked.setupChecklist.every((s) => !s.done), 'desmarcar item não persiste');
+const nb = blocks.find((b) => b.aiTool === 'gemini-notebook' && !isMixedExam(b));
+const linkFor = (u) => blockToolUrl(nb, { notebookUrls: { [nb.subjectId]: u } });
+assert(linkFor('https://notebooklm.google.com/notebook/abc').endsWith('/abc'), 'link do caderno ignorado');
+assert(linkFor('notebooklm.google.com/x') === 'https://notebooklm.google.com', 'link inválido usado');
 
 // Summary by subject
 const hoursBySubj = {};

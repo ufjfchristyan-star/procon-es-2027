@@ -18,9 +18,11 @@ import { addDays, getTodayISO } from '../utils/dates';
 export const STORAGE_KEY = 'procon-es-2027-study-state-v1';
 const BACKUP_KEY = `${STORAGE_KEY}-backup`;
 const LAST_EXPORT_KEY = 'procon-es-2027-ultimo-backup';
-const CURRENT_VERSION = 2;
+const CURRENT_VERSION = 3;
 // Itens cuja tarefa mudou na v2: o "feito" antigo não vale para a tarefa nova
 const SETUP_CHANGED_IN_V2 = new Set(['s1', 's2', 's5', 's6']);
+// Preparação concluída em 31/12/2026: marca uma vez, inclusive para quem já usava o painel
+const SETUP_DONE_IN_V3 = new Set(['s2b', 's3', 's4', 's5']);
 
 function createInitialState(): StudyState {
   return {
@@ -131,7 +133,7 @@ export function migrateState(raw: unknown): StudyState {
   }
   const mergedSetup = INITIAL_SETUP_CHECKLIST.map((item) => ({
     ...item,
-    done: oldSetupById.get(item.id) ?? false,
+    done: (oldVersion < 3 && SETUP_DONE_IN_V3.has(item.id)) || (oldSetupById.get(item.id) ?? item.done),
   }));
 
   // 4. Migrate discursives (scoreApp -> scoreArg)

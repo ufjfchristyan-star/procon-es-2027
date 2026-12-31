@@ -325,11 +325,12 @@ export const INITIAL_TOPICS: Topic[] = [
   mkTopic('d7', 'discursiva', 'Casos de Direito Privado: contratos, responsabilidade, sociedades, títulos e contratos bancários', true, 'CC + leis especiais'),
 ];
 
+// s2b e s3 conferidos no Drive em 31/12/2026; s4 e s5 informados como feitos pelo candidato na mesma data
 export const INITIAL_SETUP_CHECKLIST: SetupChecklistItem[] = [
   {
     id: 's1',
     label: 'Conferir retificações do Edital nº 001/2026 em avalia.org.br',
-    detail: 'O Edital consolidado + Anexos I, II e III já estão conferidos e salvos na pasta 00_Edital_e_Planejamento do Drive.',
+    detail: 'Repita toda semana até a prova. O Edital consolidado + Anexos I, II e III já estão na pasta 00_Edital_e_Planejamento do Drive.',
     url: 'https://www.avalia.org.br',
     done: false,
   },
@@ -338,28 +339,28 @@ export const INITIAL_SETUP_CHECKLIST: SetupChecklistItem[] = [
     label: 'Apagar do Drive os 15 arquivos substituídos (lista no guia)',
     detail: 'As versões antigas trazem texto revogado, ilegível ou com erro. Use as novas: "AUDITADA", "texto_revisado_SEG" e "CORRIGIDO".',
     url: 'https://docs.google.com/document/d/1-E8idVVMo7pRLzHB3HovbrFzib-f2XAjvS_R2QlyEw0/edit',
-    done: false,
+    done: true,
   },
   {
     id: 's3',
     label: 'Conferir as 10 provas reais com gabarito já salvas no Drive',
-    detail: '4 do Avalia (IBGE 2026), 2 da AOCP e 4 de PROCON/consumidor de outras bancas. Falta só o IMASUL 2024, que exige download manual no PCI.',
+    detail: '4 do Avalia (IBGE 2026), 2 da AOCP e 4 de PROCON/consumidor de outras bancas. Extra opcional: caderno do IMASUL 2024 (Direito), só por download manual no PCI; o gabarito oficial já está no Drive.',
     url: 'https://drive.google.com/drive/folders/1Jxwi1HfWANUlPpCY2J4NNkXoSbgK_w9e',
-    done: false,
+    done: true,
   },
   {
     id: 's4',
     label: 'Criar os 7 cadernos no Gemini Notebook (confirmar limite de fontes da conta)',
-    detail: 'Siga a lista de fontes por caderno do guia "00 LEIA PRIMEIRO" (pasta 00 do Drive). Apague antes os arquivos substituídos.',
+    detail: 'Siga a lista de fontes por caderno do guia "00 LEIA PRIMEIRO" (pasta 00 do Drive). Depois, cole o link de cada caderno em "Seus Links Diretos".',
     url: 'https://notebooklm.google.com',
-    done: false,
+    done: true,
   },
   {
     id: 's5',
     label: 'Criar os 2 Projects no Claude Pro (Estrategista + Corretor 10/5/5)',
-    detail: 'Anexe ao Corretor: CDC, Decretos 2.181, 7.962 e 11.150, LC ES 373, IS 001/2021 e 137/2026, NP 009/2026, Código Civil, LINDB, Edital e os 4 espelhos do Avalia.',
+    detail: 'Anexe ao Corretor: CDC, Decretos 2.181, 7.962 e 11.150, LC ES 373, IS 001/2021 e 137/2026, NP 009/2026, Código Civil, LINDB, Edital e os 4 espelhos do Avalia. Depois, cole os 2 links em "Seus Links Diretos".',
     url: 'https://claude.ai',
-    done: false,
+    done: true,
   },
   {
     id: 's6',

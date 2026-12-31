@@ -247,6 +247,7 @@ export function SyllabusView({
                         onUpdateTopic(t.id, { questionsRight: Math.max(0, Number(e.target.value) || 0) })
                       }
                       title="Acertos"
+                      aria-label={`Acertos em ${t.title}`}
                       className="w-10 rounded bg-white px-1 text-center font-mono text-xs dark:bg-slate-900"
                     />
                     <span>/</span>
@@ -258,6 +259,7 @@ export function SyllabusView({
                         onUpdateTopic(t.id, { questionsDone: Math.max(0, Number(e.target.value) || 0) })
                       }
                       title="Total feitas"
+                      aria-label={`Questões feitas em ${t.title}`}
                       className="w-10 rounded bg-white px-1 text-center font-mono text-xs dark:bg-slate-900"
                     />
                     {acc !== null && (
@@ -277,6 +279,7 @@ export function SyllabusView({
 
                   {/* Status selector */}
                   <select
+                    aria-label={`Situação de ${t.title}`}
                     value={t.status}
                     onChange={(e) => onSetStatus(t.id, e.target.value as TopicStatus)}
                     className={`rounded-lg px-2.5 py-1.5 text-xs font-bold outline-none ${STATUS_STYLES[t.status]}`}
@@ -322,6 +325,7 @@ export function SyllabusView({
             Adicionar novo tópico em {SUBJECTS[targetSubjectForAdd].shortName}
           </label>
           <input
+            aria-label={`Adicionar novo tópico em ${SUBJECTS[targetSubjectForAdd].shortName}`}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Ex.: Lei estadual específica do Anexo II"
@@ -331,6 +335,7 @@ export function SyllabusView({
         <div className="sm:w-44">
           <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Lei / Ref.</label>
           <input
+            aria-label="Lei / Ref."
             value={newLaw}
             onChange={(e) => setNewLaw(e.target.value)}
             placeholder="Ex.: CDC art. 55"

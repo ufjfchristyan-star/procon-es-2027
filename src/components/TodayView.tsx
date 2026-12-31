@@ -673,6 +673,7 @@ export function TodayView({
                 <li key={item.id} className="flex items-start gap-2">
                   <input
                     type="checkbox"
+                    aria-label={item.label}
                     checked={item.done}
                     onChange={() => onToggleSetup(item.id)}
                     className="mt-0.5 h-4 w-4 shrink-0 rounded accent-emerald-500"
@@ -713,6 +714,7 @@ export function TodayView({
               <div>
                 <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">Minutos</label>
                 <input
+                  aria-label="Minutos"
                   type="number"
                   value={logMin}
                   onChange={(e) => setLogMin(e.target.value)}
@@ -724,6 +726,7 @@ export function TodayView({
               <div>
                 <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">Questões</label>
                 <input
+                  aria-label="Questões"
                   type="number"
                   placeholder="0"
                   value={logQDone}
@@ -734,6 +737,7 @@ export function TodayView({
               <div>
                 <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400">Acertos</label>
                 <input
+                  aria-label="Acertos"
                   type="number"
                   placeholder="0"
                   value={logQRight}
@@ -784,6 +788,7 @@ export function TodayView({
                     Atualizar tópicos no Edital para:
                   </label>
                   <select
+                    aria-label="Atualizar tópicos no Edital para:"
                     value={logTopicUpdate}
                     onChange={(e) => setLogTopicUpdate(e.target.value as TopicStatus | 'manter')}
                     className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold dark:border-slate-600 dark:bg-slate-900"
@@ -824,6 +829,7 @@ export function TodayView({
                 Anotação rápida / onde parei (opcional)
               </label>
               <textarea
+                aria-label="Anotação rápida / onde parei (opcional)"
                 rows={2}
                 value={logNotes}
                 onChange={(e) => setLogNotes(e.target.value)}

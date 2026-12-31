@@ -407,6 +407,7 @@ export function CalendarView({ state, onSetBlockStatus, onRescheduleBlock, onLog
                   Reagendar este bloco para outra data
                 </label>
                 <input
+                  aria-label="Reagendar este bloco para outra data"
                   type="date"
                   value={moveDate}
                   min={EXAM_INFO.startDate}

@@ -40,12 +40,17 @@ export function examVerdict(block: StudyBlock): { ok: boolean; text: string } | 
     : { ok: false, text: `Abaixo do mínimo: ${right}/70 (corte de 35)` };
 }
 
+/** Link colado sem https ou incompleto abriria uma página inexistente do próprio painel. */
+export function isValidLink(url: string | undefined): url is string {
+  return /^https:\/\/[^\s/]+\.[^\s]+$/.test(url ?? '');
+}
+
 /** Link da ferramenta do bloco, com o caderno ou Project cadastrado pelo usuário quando houver. */
 export function blockToolUrl(block: StudyBlock, links: StudyState['customLinks']): string | undefined {
-  const fallback = AI_TOOLS[block.aiTool].url;
-  if (block.aiTool === 'claude-corretor') return links.claudeCorretorUrl || fallback;
-  if (block.aiTool === 'claude-estrategista') return links.claudeEstrategistaUrl || fallback;
+  let custom: string | undefined;
+  if (block.aiTool === 'claude-corretor') custom = links.claudeCorretorUrl;
+  else if (block.aiTool === 'claude-estrategista') custom = links.claudeEstrategistaUrl;
   // Simulado mistura disciplinas: não abre o caderno de uma só
-  if (block.aiTool === 'gemini-notebook' && !isMixedExam(block)) return links.notebookUrls[block.subjectId] || fallback;
-  return fallback;
+  else if (block.aiTool === 'gemini-notebook' && !isMixedExam(block)) custom = links.notebookUrls[block.subjectId];
+  return isValidLink(custom) ? custom : AI_TOOLS[block.aiTool].url;
 }
