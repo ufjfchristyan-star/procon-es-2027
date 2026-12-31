@@ -1,0 +1,323 @@
+import { useMemo, useState } from 'react';
+import { BarChart3, CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { SUBJECT_ORDER, SUBJECTS } from '../data/syllabus';
+import { ErrorEntry, ErrorType, StudyState, SubjectId } from '../types';
+import { formatMinutes, formatShortBR, getTodayISO } from '../utils/dates';
+import { CopyButton } from './CopyButton';
+
+interface ErrorsViewProps {
+  state: StudyState;
+  onAddError: (entry: Omit<ErrorEntry, 'id' | 'reviewed'>) => void;
+  onToggleReviewed: (id: string) => void;
+  onDeleteError: (id: string) => void;
+}
+
+const ERROR_TYPE_LABELS: Record<ErrorType, string> = {
+  lei_seca: 'Lei seca / prazo',
+  pegadinha: 'Pegadinha da banca',
+  falta_base: 'Falta de base',
+  desatencao: 'Desatenção',
+  tempo: 'Tempo / pressa',
+};
+
+export function ErrorsView({ state, onAddError, onToggleReviewed, onDeleteError }: ErrorsViewProps) {
+  const [subjectId, setSubjectId] = useState<SubjectId>('consumidor');
+  const [topic, setTopic] = useState('');
+  const [errorType, setErrorType] = useState<ErrorType>('pegadinha');
+  const [mistake, setMistake] = useState('');
+  const [correction, setCorrection] = useState('');
+  const [mnemonic, setMnemonic] = useState('');
+  const [filterSubj, setFilterSubj] = useState<SubjectId | 'all'>('all');
+
+  const statsBySubject = useMemo(() => {
+    return SUBJECT_ORDER.filter((id) => id !== 'discursiva').map((id) => {
+      const sTopics = state.topics.filter((t) => t.subjectId === id);
+      const qDoneTopics = sTopics.reduce((a, t) => a + t.questionsDone, 0);
+      const qRightTopics = sTopics.reduce((a, t) => a + t.questionsRight, 0);
+      const sBlocks = state.blocks.filter((b) => b.subjectId === id && b.status === 'concluido');
+      const qDoneBlocks = sBlocks.reduce((a, b) => a + (b.questionsDone ?? 0), 0);
+      const qRightBlocks = sBlocks.reduce((a, b) => a + (b.questionsRight ?? 0), 0);
+      const totalDone = Math.max(qDoneTopics, qDoneBlocks);
+      const totalRight = qDoneTopics >= qDoneBlocks ? qRightTopics : qRightBlocks;
+      const pct = totalDone > 0 ? Math.round((totalRight / totalDone) * 100) : null;
+      const minutes = sBlocks.reduce((a, b) => a + (b.actualMinutes ?? b.durationMin), 0);
+      return { meta: SUBJECTS[id], totalDone, totalRight, pct, minutes };
+    });
+  }, [state.topics, state.blocks]);
+
+  const totalMinutes = useMemo(
+    () =>
+      state.blocks
+        .filter((b) => b.status === 'concluido')
+        .reduce((a, b) => a + (b.actualMinutes ?? b.durationMin), 0),
+    [state.blocks],
+  );
+
+  const filteredErrors = useMemo(
+    () => state.errors.filter((e) => filterSubj === 'all' || e.subjectId === filterSubj),
+    [state.errors, filterSubj],
+  );
+
+  const quizFromErrorsPrompt = useMemo(() => {
+    const sample = filteredErrors.slice(0, 12);
+    if (sample.length === 0) {
+      return 'Adicione erros no Caderno de Erros para gerar automaticamente um quiz cirúrgico com seus pontos fracos.';
+    }
+    const list = sample
+      .map((e, i) => `${i + 1}. [${SUBJECTS[e.subjectId].shortName} — ${e.topic}] Erro: ${e.mistake} | Regra correta: ${e.correction}`)
+      .join('\n');
+    return `Crie um quiz inédito de 10 questões difíceis (A–E) no padrão do Instituto Avalia (PROCON-ES) atacando EXATAMENTE os erros que eu já cometi abaixo. Não mostre o gabarito antes de eu responder:\n\n${list}`;
+  }, [filteredErrors]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mistake.trim() || !correction.trim()) return;
+    onAddError({
+      date: getTodayISO(),
+      subjectId,
+      topic: topic.trim() || 'Geral',
+      errorType,
+      mistake: mistake.trim(),
+      correction: correction.trim(),
+      mnemonic: mnemonic.trim() || undefined,
+    });
+    setTopic('');
+    setMistake('');
+    setCorrection('');
+    setMnemonic('');
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Metrics overview */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
+            <BarChart3 className="h-5 w-5 text-sky-500" />
+            Métricas & Evolução
+          </h2>
+          <span className="rounded-lg bg-sky-500/15 px-3 py-1 font-mono text-xs font-bold text-sky-700 dark:text-sky-300">
+            Total estudado: {formatMinutes(totalMinutes)} / ~250h
+          </span>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {statsBySubject.map(({ meta, totalDone, totalRight, pct, minutes }) => (
+            <div
+              key={meta.id}
+              className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50"
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: meta.hex }} />
+                  {meta.shortName}
+                </span>
+                {meta.eliminatoria && (
+                  <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-700 dark:text-rose-300">
+                    Elim.
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 flex items-baseline justify-between">
+                <span
+                  className={`font-mono text-xl font-extrabold ${
+                    pct === null
+                      ? 'text-slate-400'
+                      : pct >= 75
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : pct >= 55
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {pct === null ? '—' : `${pct}%`}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {totalRight}/{totalDone}q • {formatMinutes(minutes)}
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{ width: `${pct ?? 0}%`, backgroundColor: meta.hex }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Add Error Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            Caderno de Erros Inteligente
+          </h3>
+          <CopyButton text={quizFromErrorsPrompt} label="Gerar quiz dos meus erros (IA)" />
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Não copie teoria inteira! Anote apenas <strong>onde você caiu</strong>, a <strong>regra correta</strong> e um mnemônico curto.
+        </p>
+
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <select
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value as SubjectId)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+          >
+            {SUBJECT_ORDER.map((id) => (
+              <option key={id} value={id}>
+                {SUBJECTS[id].shortName}
+              </option>
+            ))}
+          </select>
+          <input
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="Tópico (ex.: Decadência art. 26)"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+          />
+          <select
+            value={errorType}
+            onChange={(e) => setErrorType(e.target.value as ErrorType)}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+          >
+            {(Object.keys(ERROR_TYPE_LABELS) as ErrorType[]).map((k) => (
+              <option key={k} value={k}>
+                {ERROR_TYPE_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <textarea
+            rows={2}
+            value={mistake}
+            onChange={(e) => setMistake(e.target.value)}
+            placeholder="O que eu errei / confundi? (Ex.: Achei que o prazo de vício aparente durável era 30 dias.)"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+          />
+          <textarea
+            rows={2}
+            value={correction}
+            onChange={(e) => setCorrection(e.target.value)}
+            placeholder="Regra correta (Ex.: CDC art. 26: 30 dias NÃO durável, 90 dias DURÁVEL.)"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            value={mnemonic}
+            onChange={(e) => setMnemonic(e.target.value)}
+            placeholder="Mnemônico / gatilho mental (opcional)"
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Registrar erro
+          </button>
+        </div>
+      </form>
+
+      {/* Error list */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Erros registrados ({filteredErrors.length})
+          </h3>
+          <select
+            value={filterSubj}
+            onChange={(e) => setFilterSubj(e.target.value as SubjectId | 'all')}
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="all">Todas as matérias</option>
+            {SUBJECT_ORDER.map((id) => (
+              <option key={id} value={id}>
+                {SUBJECTS[id].shortName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {filteredErrors.length === 0 ? (
+          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+            Nenhum erro registrado neste filtro ainda. Esse caderno é o ouro da sua revisão nas Semanas 8–10!
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            {filteredErrors.map((e) => (
+              <div
+                key={e.id}
+                className={`rounded-xl border p-3 ${
+                  e.reviewed
+                    ? 'border-emerald-500/30 bg-emerald-500/5 opacity-80'
+                    : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                      style={{ backgroundColor: SUBJECTS[e.subjectId].hex }}
+                    >
+                      {SUBJECTS[e.subjectId].shortName}
+                    </span>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">{e.topic}</span>
+                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                      {ERROR_TYPE_LABELS[e.errorType]}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">{formatShortBR(e.date)}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleReviewed(e.id)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold ${
+                        e.reviewed
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      {e.reviewed ? 'Revisado' : 'Marcar revisado'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteError(e.id)}
+                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+                  <div>
+                    <span className="font-bold text-rose-600 dark:text-rose-400">Erro: </span>
+                    <span className="text-slate-700 dark:text-slate-300">{e.mistake}</span>
+                  </div>
+                  <div>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">Certo: </span>
+                    <span className="text-slate-700 dark:text-slate-300">{e.correction}</span>
+                  </div>
+                </div>
+                {e.mnemonic && (
+                  <div className="mt-1.5 rounded bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    Gatilho: {e.mnemonic}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
